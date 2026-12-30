@@ -1,0 +1,12 @@
+[browser]
+gatherUsageStats = false  # no analytics calls: this app should be silent on the network
+
+[server]
+address = "localhost"
+maxUploadSize = 50
+
+[theme]
+primaryColor = "#2f6b3c"
+
+[client]
+toolbarMode = "minimal"  # hides the Deploy button

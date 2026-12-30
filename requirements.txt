@@ -1,0 +1,6 @@
+# The RunAnywhere SDK is not on PyPI yet: scripts/install_sdk.sh builds and installs it.
+# numpy and protobuf are its runtime needs (protobuf is the SDK's [rag] extra).
+numpy>=1.21
+protobuf>=5.29,<7
+pypdf>=5.0,<7
+streamlit>=1.40,<2
