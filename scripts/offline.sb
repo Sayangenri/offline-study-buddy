@@ -1,0 +1,7 @@
+; Lets the app talk to this computer only. Used by the offline test in the README.
+(version 1)
+(allow default)
+(deny network*)
+(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))

@@ -84,9 +84,13 @@ for key, value in {"messages": [], "notes": None, "uploaded": False, "pending": 
     state.setdefault(key, value)
 
 st.title("Offline Study Buddy", anchor=False)
-offline_badge()
 
-start_models()
+try:
+    start_models()
+except Exception as error:
+    st.error(f"Couldn't start the models. The first run needs internet to download them. {error}")
+    st.stop()
+offline_badge()  # only once everything is on disk
 
 upload = st.file_uploader("Lecture notes (PDF)", type="pdf")
 try:
