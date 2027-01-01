@@ -244,6 +244,19 @@ export function takeSentences(text, isFirst) {
   }
 }
 
+// The clip being played, so the screen can move with the voice.
+let nowPlaying = null;
+
+/** How loud the app's own voice is at this moment, 0 to 1. */
+export function voiceLevel() {
+  if (!nowPlaying) return 0;
+  const { samples, sampleRate, startedAt } = nowPlaying;
+  const from = Math.floor((performance.now() - startedAt) / 1000 * sampleRate);
+  const window = samples.subarray(from, from + Math.floor(sampleRate * 0.03));
+  if (!window.length) return 0;
+  return Math.min(1, Math.sqrt(window.reduce((sum, x) => sum + x * x, 0) / window.length) * 8);
+}
+
 const speakable = (text) => text.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
 
 export async function synthesize(text) {
@@ -285,10 +298,15 @@ export async function answer(question, history, { startedAt, signal, onText, onS
         firstWordMs = performance.now() - startedAt;
         onSpeaking();
       }
+      nowPlaying = { ...clip, startedAt: performance.now() };
       await playback.play(clip.samples, clip.sampleRate);
+      nowPlaying = null;
     });
   };
-  const silence = () => playback.stop();
+  const silence = () => {
+    nowPlaying = null;
+    playback.stop();
+  };
   signal.addEventListener('abort', silence, { once: true });
 
   try {
