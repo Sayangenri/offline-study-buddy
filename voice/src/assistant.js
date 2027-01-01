@@ -4,33 +4,45 @@ import { InferenceFramework, ModelCategory, ModelFormat, RunAnywhere } from '@ru
 import { AudioCapture, AudioPlayback, requestPersistentStorage } from '@runanywhere/web/browser';
 import { LlamaCPP } from '@runanywhere/web-llamacpp';
 import { ONNX } from '@runanywhere/web-onnx';
+import { serveJoined } from './joined-download.js';
 
 const HF = 'https://huggingface.co';
-const CONFORMER = `${HF}/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small/resolve/808a1d9d688b060b008b4fb50817e0b1cb51e572`;
-const VOICE = 'vits-piper-en_US-ljspeech-medium-packed'; // made by scripts/pack_voice.py
+// Made by the scripts in scripts/, and served by this site.
+const HEARING = 'nemo-ctc-en-conformer-small-packed'; // the SDK looks for "ctc" in the id
+const VOICE = 'vits-piper-en_US-ljspeech-medium-packed';
+const packed = (file) => `${location.origin}/models/${file}`;
+
+// The answering model keeps only English vocabulary. That changes the front of the file, so the front
+// comes from this site and the other 92 MB straight from the official one.
+const ANSWERS_URL = packed('lfm2.5-230m-english.gguf');
+const ANSWERS_HEAD = { url: packed('lfm2.5-230m-english.head'), size: 29_310_144 };
+const ANSWERS_TAIL = {
+  url: `${HF}/LiquidAI/LFM2.5-230M-GGUF/resolve/03502067c64ce32ac4fe87b0cec0310a1a13d3e9/LFM2.5-230M-QAD-Q4_0.gguf`,
+  from: 57_438_176,
+  size: 91_642_880,
+};
+serveJoined(ANSWERS_URL, ANSWERS_HEAD, ANSWERS_TAIL);
 
 const MODELS = [
   {
-    id: 'nemo-ctc-en-conformer-small', // the SDK looks for "ctc" in the id
+    id: HEARING,
     name: 'the hearing model',
     category: ModelCategory.MODEL_CATEGORY_SPEECH_RECOGNITION,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_SHERPA,
     format: ModelFormat.MODEL_FORMAT_ONNX,
-    files: [
-      { url: `${CONFORMER}/model.int8.onnx`, filename: 'model.int8.onnx', role: 'primary', sizeBytes: 46_419_854 },
-      { url: `${CONFORMER}/tokens.txt`, filename: 'tokens.txt', role: 'tokenizer', sizeBytes: 11_611 },
-    ],
-    sizeBytes: 46_431_465,
+    url: packed(`${HEARING}.tar.gz`),
+    archive: 'tarGz',
+    sizeBytes: 13_625_575,
     memoryRequiredBytes: 90_000_000,
   },
   {
-    id: 'lfm2.5-230m-q4_k_m',
+    id: 'lfm2.5-230m-english-q4_0',
     name: 'the thinking model',
     category: ModelCategory.MODEL_CATEGORY_LANGUAGE,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_LLAMA_CPP,
     format: ModelFormat.MODEL_FORMAT_GGUF,
-    url: `${HF}/LiquidAI/LFM2.5-230M-GGUF/resolve/03502067c64ce32ac4fe87b0cec0310a1a13d3e9/LFM2.5-230M-Q4_K_M.gguf`,
-    sizeBytes: 153_406_304,
+    url: ANSWERS_URL,
+    sizeBytes: ANSWERS_HEAD.size + ANSWERS_TAIL.size,
     memoryRequiredBytes: 190_000_000,
     contextLength: 2048,
   },
@@ -40,7 +52,7 @@ const MODELS = [
     category: ModelCategory.MODEL_CATEGORY_SPEECH_SYNTHESIS,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_SHERPA,
     format: ModelFormat.MODEL_FORMAT_ONNX,
-    url: `${location.origin}/models/${VOICE}.tar.gz`,
+    url: packed(`${VOICE}.tar.gz`),
     archive: 'tarGz',
     sizeBytes: 14_709_838,
     memoryRequiredBytes: 90_000_000,
@@ -144,11 +156,25 @@ export async function loadModels(onStatus) {
       await RunAnywhere.models.load(model.id);
     }
   }
+  await removeOldModels().catch((error) => console.warn('Could not clear old models:', error));
   // The first use of each model is slow, so get it over with before the first real question.
   onStatus('Warming up', null);
   const clip = await synthesize('Hello there.');
   await transcribe(clip.samples, clip.sampleRate);
   await RunAnywhere.llm.generate('Say hi.', { model: LLM_ID, maxOutputTokens: 4 });
+}
+
+/** Free the space taken by models that earlier versions of this app used. */
+async function removeOldModels() {
+  const current = new Set(NEEDED.map((model) => model.id));
+  let folder = await navigator.storage.getDirectory();
+  for (const name of ['RunAnywhere', 'Models']) folder = await folder.getDirectoryHandle(name);
+  for await (const engine of folder.values()) {
+    if (engine.kind !== 'directory') continue;
+    const old = [];
+    for await (const id of engine.keys()) if (!current.has(id)) old.push(id);
+    for (const id of old) await engine.removeEntry(id, { recursive: true });
+  }
 }
 
 export function engineInfo() {

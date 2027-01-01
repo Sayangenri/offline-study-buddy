@@ -1,0 +1,11 @@
+lfm2.5-230m-english.head is a modified part of LFM2.5-230M-QAD-Q4_0.gguf by Liquid AI
+(https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF), under the licence in LFM-LICENSE.txt.
+Change made: vocabulary reduced from 65,536 to 33,500 tokens for English use.
+
+nemo-ctc-en-conformer-small-packed.tar.gz is NVIDIA's stt_en_conformer_ctc_small, as exported to ONNX at
+https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small
+Change made: one table stored as 8-bit.
+
+vits-piper-en_US-ljspeech-medium-packed.tar.gz is the Piper "ljspeech" voice, as exported to ONNX at
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+Change made: weights stored as 8-bit, non-English data removed.
