@@ -5,64 +5,77 @@
   <title>Offline Voice Buddy</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="A voice assistant that runs entirely on your own device. Works in airplane mode.">
-  <meta name="theme-color" content="#2f6b3c">
+  <meta name="theme-color" content="#173d2b">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/src/style.css">
 </head>
-<body>
-  <main>
-    <header>
+<body data-screen="progress">
+  <header>
+    <div>
       <h1>Offline Voice Buddy</h1>
-      <p id="badge" class="badge" data-state="wait">Starting…</p>
-    </header>
+      <p id="badge" data-state="wait">Starting…</p>
+    </div>
+    <button id="bench-open" class="quiet">Speed test</button>
+  </header>
 
+  <main>
     <section id="setup" hidden>
-      <p>Talk to an AI that lives on this device. It needs the internet once, to download its models. After that it works in airplane mode.</p>
+      <h2>An AI you can talk to with the internet off</h2>
+      <p>It lives on this device. It needs the internet once, to download its models. After that it works in airplane mode.</p>
       <button id="download" class="primary">Download models (<span id="size"></span> MB)</button>
       <p class="hint">Use Wi-Fi. Nothing you say leaves this device.</p>
     </section>
 
     <section id="progress" hidden>
+      <p id="percent" aria-hidden="true"></p>
       <p id="progress-label" role="status"></p>
-      <progress id="progress-bar" max="1"></progress>
+      <progress id="progress-bar" class="unseen" max="1" aria-labelledby="progress-label"></progress>
     </section>
-
-    <p id="error" class="error" role="alert" hidden></p>
 
     <section id="talk" hidden>
-      <div id="chat" aria-live="polite">
-        <p id="empty" class="hint">Tap the microphone and ask something, or try one of these:</p>
-        <div id="samples"></div>
+      <div id="chat" aria-live="polite" tabindex="0" aria-label="Conversation">
+        <div id="empty">
+          <h2>Ask me something out loud</h2>
+          <p>Or try one of these:</p>
+          <div id="samples"></div>
+        </div>
       </div>
-
-      <dl id="numbers">
-        <div><dt>First word</dt><dd id="first-word">–</dd></div>
-        <div><dt>Tokens/second</dt><dd id="speed">–</dd></div>
-        <div><dt>API cost</dt><dd>₹0</dd></div>
-      </dl>
-
-      <div class="dock">
-        <p id="status" role="status">Tap to talk</p>
-        <button id="mic" aria-label="Talk">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><g class="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g><rect class="stop" x="7.5" y="7.5" width="9" height="9" rx="1.5"/></svg>
-        </button>
-      </div>
-
-      <details id="bench">
-        <summary>Measure speed and battery</summary>
-        <p class="hint">Runs the full loop for 10 minutes: the app asks itself questions aloud, hears them, answers and speaks. Unplug the phone and keep this page open.</p>
-        <button id="bench-start">Start 10-minute test</button>
-        <pre id="bench-result" hidden></pre>
-        <button id="bench-copy" hidden>Copy results</button>
-      </details>
     </section>
 
-    <footer>
-      <p id="engine"></p>
-      <p>Built with the <a href="https://github.com/RunanywhereAI/runanywhere-sdks">RunAnywhere SDK</a>. <a href="https://github.com/Sayangenri/offline-study-buddy">Source code</a></p>
-    </footer>
+    <p id="error" role="alert" hidden></p>
   </main>
+
+  <div class="dock">
+    <div class="stage">
+      <canvas id="string" aria-hidden="true"></canvas>
+      <svg id="plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12c0-.9-1.1-1.5-2.3-1.5h-5L9.4 2.5H7.3l2.6 8H5.3L3.5 8H2l1 4-1 4h1.5l1.8-2.5h4.6l-2.6 8h2.1l5.3-8h5c1.2 0 2.3-.6 2.3-1.5z"/></svg>
+      <button id="mic" aria-label="Talk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g class="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g><rect class="stop" x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+      </button>
+    </div>
+    <p id="status" role="status">Tap to talk</p>
+    <dl id="numbers">
+      <div><dt>First word</dt><dd id="first-word">–</dd></div>
+      <div><dt>Tokens/s</dt><dd id="speed">–</dd></div>
+      <div><dt>API cost</dt><dd>₹0</dd></div>
+    </dl>
+  </div>
+
+  <dialog id="bench" aria-labelledby="bench-title">
+    <div class="panel">
+      <h2 id="bench-title">Measure speed and battery</h2>
+      <p>The app asks itself questions aloud, hears them, answers and speaks, over and over. Unplug the device and keep this page open.</p>
+      <pre id="bench-result" hidden></pre>
+      <div class="actions">
+        <button id="bench-start" class="primary">Start 10-minute test</button>
+        <button id="bench-copy" class="quiet" hidden>Copy results</button>
+        <form method="dialog"><button class="quiet">Close</button></form>
+      </div>
+      <p class="hint" id="engine"></p>
+      <p class="hint">Built with the <a href="https://github.com/RunanywhereAI/runanywhere-sdks">RunAnywhere SDK</a>. <a href="https://github.com/Sayangenri/offline-study-buddy">Source code</a></p>
+    </div>
+  </dialog>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

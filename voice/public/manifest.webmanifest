@@ -3,8 +3,8 @@
   "short_name": "Voice Buddy",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2f6b3c",
+  "background_color": "#173d2b",
+  "theme_color": "#173d2b",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },

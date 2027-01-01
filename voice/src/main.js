@@ -1,5 +1,7 @@
-import { DOWNLOAD_BYTES, answer, engineInfo, listen, loadModels, startEngines, transcribe } from './assistant.js';
+import { DOWNLOAD_BYTES, answer, engineInfo, listen, loadModels, startEngines, transcribe, voiceLevel } from './assistant.js';
 import { runBenchmark } from './benchmark.js';
+import { flyPlane, revealWords } from './motion.js';
+import { createString } from './string.js';
 
 const $ = (id) => document.getElementById(id);
 const SAMPLES = ['Why is the sky blue?', 'What is the capital of Japan?', 'Give me one tip to sleep better.'];
@@ -8,11 +10,23 @@ const SAMPLES = ['Why is the sky blue?', 'What is the capital of Japan?', 'Give 
 const options = new URLSearchParams(location.search);
 const acceleration = options.get('engine') === 'cpu' ? 'cpu' : 'auto';
 
+const string = createString($('string'));
+const minutes = Number(options.get('minutes')) || 10;
+
 let history = [];
 let ready = false;
+let micLevel = 0;
 let current = null; // { stop } while listening, thinking or speaking
 
 // ---------- Small screen helpers ----------
+
+/** One of: setup, progress, talk, failed. */
+function show(screen) {
+  document.body.dataset.screen = screen;
+  $('setup').hidden = screen !== 'setup';
+  $('progress').hidden = screen !== 'progress';
+  $('talk').hidden = screen !== 'talk';
+}
 
 function updateBadge() {
   const offline = !navigator.onLine;
@@ -31,10 +45,19 @@ function setMode(mode, status) {
   if (mode) $('mic').dataset.busy = mode;
   else delete $('mic').dataset.busy;
   $('mic').setAttribute('aria-label', mode ? 'Stop' : 'Talk');
-  $('mic').style.setProperty('--level', 0);
   $('status').textContent = status;
-  $('bench-start').disabled = Boolean(mode);
+  // The string stays still during the speed test, so drawing it doesn't use up battery.
+  if (mode === 'listening') string.setMode(mode, () => micLevel);
+  else if (mode === 'speaking') string.setMode(mode, voiceLevel);
+  else string.setMode(mode === 'thinking' ? mode : 'rest');
+  $('bench-start').textContent = mode === 'testing' ? 'Stop test' : `Start ${minutes}-minute test`;
+  $('bench-start').disabled = Boolean(mode) && mode !== 'testing';
   for (const button of $('samples').children) button.disabled = Boolean(mode);
+}
+
+/** Keep the newest words in view. */
+function followChat() {
+  $('chat').scrollTop = $('chat').scrollHeight;
 }
 
 function addTurn(who, text = '') {
@@ -42,8 +65,8 @@ function addTurn(who, text = '') {
   const turn = document.createElement('p');
   turn.className = `turn ${who}`;
   turn.textContent = text;
-  $('chat').insertBefore(turn, $('samples'));
-  turn.scrollIntoView({ block: 'nearest' });
+  $('chat').append(turn);
+  followChat();
   return turn;
 }
 
@@ -55,14 +78,16 @@ function showNumbers({ firstWordMs, tokens, tokensPerSecond }) {
 // ---------- One conversation turn ----------
 
 async function reply(question, startedAt, controller) {
-  $('samples').hidden = true;
   addTurn('user', question);
-  const turn = addTurn('assistant');
+  const reveal = revealWords(addTurn('assistant'));
   setMode('thinking', 'Thinking…');
   const result = await answer(question, history, {
     startedAt,
     signal: controller.signal,
-    onText: (text) => { turn.textContent = text; },
+    onText: (text) => {
+      reveal(text);
+      followChat();
+    },
     onSpeaking: () => setMode('speaking', 'Speaking. Tap to stop'),
   });
   if (result.text) history.push({ role: 'user', content: question }, { role: 'assistant', content: result.text });
@@ -89,8 +114,9 @@ async function turn(work) {
 }
 
 const talk = () => turn(async (controller) => {
+  micLevel = 0;
   setMode('listening', 'Starting the microphone…');
-  const session = await listen((level) => $('mic').style.setProperty('--level', level));
+  const session = await listen((level) => { micLevel = level; });
   if (controller.signal.aborted) session.stop();
   current = { stop: session.stop };
   setMode('listening', 'Listening…');
@@ -107,6 +133,7 @@ const talk = () => turn(async (controller) => {
 });
 
 $('mic').addEventListener('click', () => {
+  string.pluck(0.5, 0.6);
   if (current) current.stop();
   else talk();
 });
@@ -120,9 +147,13 @@ for (const question of SAMPLES) {
 
 // ---------- Speed and battery test ----------
 
-const minutes = Number(options.get('minutes')) || 10;
 $('bench-start').textContent = `Start ${minutes}-minute test`;
-$('bench-start').addEventListener('click', () => turn(async (controller) => {
+$('bench-open').addEventListener('click', () => $('bench').showModal());
+$('bench').addEventListener('click', (event) => {
+  if (event.target === $('bench')) $('bench').close(); // a click outside the panel
+});
+
+const runTest = () => turn(async (controller) => {
   setMode('testing', 'Testing. Tap to stop');
   $('bench-copy').hidden = true;
   $('bench-result').hidden = false;
@@ -132,7 +163,11 @@ $('bench-start').addEventListener('click', () => turn(async (controller) => {
     onUpdate: (report) => { $('bench-result').textContent = report; },
   });
   $('bench-copy').hidden = false;
-}));
+});
+$('bench-start').addEventListener('click', () => {
+  if (current) current.stop();
+  else runTest();
+});
 $('bench-copy').addEventListener('click', async () => {
   await navigator.clipboard.writeText($('bench-result').textContent);
   $('bench-copy').textContent = 'Copied';
@@ -141,27 +176,34 @@ $('bench-copy').addEventListener('click', async () => {
 
 // ---------- Start up ----------
 
+/** Without a fraction the time left is unknown, so a pulse runs along the string instead. */
+function showProgress(label, fraction = null) {
+  show('progress');
+  $('percent').textContent = fraction === null ? '' : `${Math.floor(fraction * 100)}%`;
+  $('progress-label').textContent = label;
+  if (fraction === null) $('progress-bar').removeAttribute('value');
+  else $('progress-bar').value = fraction;
+  string.setMode(fraction === null ? 'thinking' : 'rest');
+  string.setFill(fraction ?? 1);
+}
+
 async function prepare() {
-  $('setup').hidden = true;
-  $('progress').hidden = false;
   showError('');
   try {
-    await loadModels((label, fraction) => {
-      $('progress-label').textContent = fraction === null ? `${label}…` : `${label}… ${Math.floor(fraction * 100)}%`;
-      if (fraction === null) $('progress-bar').removeAttribute('value');
-      else $('progress-bar').value = fraction;
-    });
+    await loadModels((label, fraction) => showProgress(`${label}…`, fraction));
   } catch (error) {
     console.error(error);
-    $('progress').hidden = true;
-    $('setup').hidden = false;
+    showSetup();
     showError(navigator.onLine ? error : 'You’re offline, and the models aren’t on this device yet. Connect once to download them.');
     return;
   }
-  $('progress').hidden = true;
-  $('talk').hidden = false;
+  show('talk');
+  string.setFill(1);
+  string.setMode('rest');
+  string.pluck(0.3, 1.4);
   ready = true;
   updateBadge();
+  if (!navigator.onLine) flyPlane($('plane'), string);
   const info = engineInfo();
   $('engine').textContent = `SDK ${info.sdk}. Language model on ${info.llm === 'webgpu' ? 'GPU' : 'CPU'}, speech on ${info.speech === 'webgpu' ? 'GPU' : 'CPU'}.`;
 }
@@ -178,28 +220,29 @@ async function saveForOffline() {
 }
 
 addEventListener('online', updateBadge);
-addEventListener('offline', updateBadge);
+addEventListener('offline', () => {
+  updateBadge();
+  if (ready) flyPlane($('plane'), string);
+});
 $('download').addEventListener('click', prepare);
 $('size').textContent = Math.round(DOWNLOAD_BYTES / 1e6);
 updateBadge();
 
-function showProgress(label) {
-  $('progress').hidden = false;
-  $('progress-label').textContent = label;
-  $('progress-bar').removeAttribute('value');
+function showSetup() {
+  show('setup');
+  string.setMode('rest');
+  string.setFill(0);
 }
 
 try {
   showProgress('Starting the AI engine. The first time can take a minute…');
   await saveForOffline().catch((error) => console.warn('Offline copy unavailable:', error));
   if (await startEngines(acceleration)) await prepare();
-  else {
-    $('progress').hidden = true;
-    $('setup').hidden = false;
-  }
+  else showSetup();
 } catch (error) {
   console.error(error);
-  $('progress').hidden = true;
+  show('failed');
+  string.setMode('rest');
   $('badge').textContent = 'Could not start';
   showError(`This browser could not start the AI engine. Use a recent Chrome. (${error?.message ?? error})`);
 }
