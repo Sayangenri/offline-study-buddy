@@ -1,11 +1,18 @@
 # Offline Voice Buddy
 
-Speak, and an AI on your phone answers out loud. Hearing, thinking and speaking all run inside Chrome through the
+Talk, type or study with an AI that lives on your phone. Hearing, thinking and speaking all run inside Chrome through the
 [RunAnywhere Web SDK](https://www.npmjs.com/package/@runanywhere/web), so it works in airplane mode.
 
 **Live:** https://offline-voice-buddy.vercel.app
 
 <img src="../docs/voice.jpg" width="300" alt="The voice app answering a spoken question with the network off">
+
+<img src="../docs/study.jpg" width="300" alt="Study mode showing the line from the notes above the AI's explanation">
+
+- **Voice:** tap, speak, and it answers out loud.
+- **Chat:** type a question and read the answer. Tap the microphone there to ask out loud.
+- **Study:** add a PDF or paste text, then ask about it, take a fill-in-the-blank quiz or list the key points.
+  `?mode=study` opens it directly.
 
 ## Try it on a phone
 
@@ -50,6 +57,8 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 ## How it works
 
 - [`src/assistant.js`](src/assistant.js) has all the SDK code: load the models, listen, transcribe, answer, speak.
+- [`src/notes.js`](src/notes.js) searches the notes and makes quizzes and key points, without the model.
+  [`src/library.js`](src/library.js) reads PDFs and keeps the notes in the browser's private storage.
 - [`src/benchmark.js`](src/benchmark.js) is the speed and battery test.
 - [`src/string.js`](src/string.js) draws the string across the screen. It fills as the models download and moves with your
   voice and the app's. It stops drawing when still, and during the speed test, so it doesn't add to the battery result.
@@ -61,7 +70,17 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 With a GPU, each sentence is spoken while the next is still being written. The SDK can't stream on CPU yet, so there
 the answer is kept to one sentence.
 
+## Why study mode shows your notes first
+
+The model is small and can be wrong even with the right page in front of it: in testing it said a glucose takes three turns
+of the Calvin cycle when the notes said six. So the app finds the matching line itself and shows it first, and the AI's
+version comes second, marked as possibly wrong. Questions about amounts and dates get the line alone. Quizzes and key
+points are cut from the notes' own sentences, so the model can't change them.
+
 ## Limits
+
+- Study mode matches words, not meaning, so a question worded very differently from the notes may find nothing, or a less useful line.
+- It reads PDFs with real text. Scans, photos and Word files don't work.
 
 - It is a very small model. It gets facts wrong, so treat it as a demo.
 - It can't know live facts and tends to invent them. Common questions about today's weather, scores, prices or the time
