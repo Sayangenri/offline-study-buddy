@@ -7,7 +7,8 @@ it works with Wi-Fi off.
 
 ![The study buddy answering a question about the sample notes](docs/screenshot.jpg)
 
-There is also a **voice version that runs on an Android phone**, in the browser. See [`voice/`](voice/).
+There is also a **voice version that runs on an Android phone**, in the browser:
+[try it live](https://offline-voice-buddy.vercel.app) or read [`voice/`](voice/).
 
 **You need:** an Apple Silicon Mac, Xcode Command Line Tools (`xcode-select --install`), Python 3.12
 and about 6 GB of free disk space. Most of the 30 minutes is the computer compiling, not you typing.

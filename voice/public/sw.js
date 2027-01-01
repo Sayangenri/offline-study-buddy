@@ -24,7 +24,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  event.respondWith(request.mode === 'navigate' ? page(request) : file(request));
+  event.respondWith(request.mode === 'navigate' ? page(request) : file(event));
 });
 
 // Newest page when online, saved page when not.
@@ -36,13 +36,15 @@ async function page(request) {
   return (await caches.match('/')) ?? Response.error();
 }
 
-async function file(request) {
+async function file(event) {
+  const { request } = event;
   const saved = await caches.match(request, { ignoreSearch: true });
   if (saved) return saved;
   const response = await fetch(request);
   if (response.status === 200 && new URL(request.url).pathname.startsWith('/assets/')) {
-    const cache = await caches.open(ENGINE_CACHE);
-    await cache.put(request, response.clone());
+    // Save a copy in the background, so a slow save never holds up the page.
+    const copy = response.clone();
+    event.waitUntil(caches.open(ENGINE_CACHE).then((cache) => cache.put(request, copy)));
   }
   return response;
 }

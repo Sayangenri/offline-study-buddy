@@ -183,12 +183,23 @@ $('download').addEventListener('click', prepare);
 $('size').textContent = Math.round(DOWNLOAD_BYTES / 1e6);
 updateBadge();
 
+function showProgress(label) {
+  $('progress').hidden = false;
+  $('progress-label').textContent = label;
+  $('progress-bar').removeAttribute('value');
+}
+
 try {
+  showProgress('Starting the AI engine. The first time can take a minute…');
   await saveForOffline().catch((error) => console.warn('Offline copy unavailable:', error));
   if (await startEngines(acceleration)) await prepare();
-  else $('setup').hidden = false;
+  else {
+    $('progress').hidden = true;
+    $('setup').hidden = false;
+  }
 } catch (error) {
   console.error(error);
+  $('progress').hidden = true;
   $('badge').textContent = 'Could not start';
   showError(`This browser could not start the AI engine. Use a recent Chrome. (${error?.message ?? error})`);
 }

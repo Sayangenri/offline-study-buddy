@@ -3,7 +3,7 @@
 Speak, and an AI on your phone answers out loud. Hearing, thinking and speaking all run inside Chrome through the
 [RunAnywhere Web SDK](https://www.npmjs.com/package/@runanywhere/web), so it works in airplane mode.
 
-**Live:** LIVE_URL
+**Live:** https://offline-voice-buddy.vercel.app
 
 <img src="../docs/voice.jpg" width="300" alt="The voice app answering a spoken question with the network off">
 
