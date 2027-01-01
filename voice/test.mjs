@@ -1,6 +1,7 @@
-// node test.mjs: checks the two bits of plain text logic, straight from the source file.
+// node test.mjs: checks the plain text logic: live-fact rule, sentence cutting, note search and quizzes.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { cutPassages, keyPoints, makeQuiz, search } from './src/notes.js';
 
 const source = fs.readFileSync(new URL('./src/assistant.js', import.meta.url), 'utf8');
 const pick = (from, to) => source.slice(source.indexOf(from), source.indexOf(to)).replaceAll('export ', '');
@@ -19,4 +20,25 @@ assert.deepEqual(takeSentences('Hello there. How are', true), { pieces: ['Hello 
 assert.deepEqual(takeSentences('Plants use sunlight and water, which they', true), { pieces: ['Plants use sunlight and water,'], rest: 'which they' });
 assert.deepEqual(takeSentences('Plants use sunlight and water, which they', false), { pieces: [], rest: 'Plants use sunlight and water, which they' });
 assert.deepEqual(takeSentences('It is 3.5 metres', false), { pieces: [], rest: 'It is 3.5 metres' });
+
+const pages = [
+  'Biology notes\nPage 1\nPlant cells\nPlant cells have a rigid wall made of cellulose. The nucleus of the cells holds the DNA. Chloroplasts in plant cells capture light.',
+  'Biology notes\nPage 2\nEnergy\nMitochondria release energy from glucose in all cells. Chloroplasts store light energy as glucose. Cellulose and glucose are both carbohydrates.',
+  'Biology notes\nPage 3\nTransport\nThe xylem carries water from the roots to the leaves. The phloem carries glucose away from the leaves. Roots take in water by osmosis.',
+];
+const passages = cutPassages('Biology', pages);
+assert.ok(!passages.some(({ text }) => /Biology notes|Page \d/.test(text)), 'repeated headers are dropped');
+assert.match(search(passages, 'What does the xylem do?').quote.text, /^The xylem carries water/);
+assert.equal(search(passages, 'What does the xylem do?').quote.passage.page, 3);
+assert.match(search(passages, 'where is dna kept').quote.text, /nucleus/);
+for (const q of ['Who won the world cup?', 'What is the capital of France?', 'why', '']) assert.equal(search(passages, q).quote, null, q);
+const quiz = makeQuiz(passages);
+assert.ok(quiz.length >= 3);
+for (const { text, answer, full, choices } of quiz) {
+  assert.equal(text.replace('_____', answer), full);
+  assert.equal(new Set(choices).size, 4);
+  assert.ok(choices.includes(answer));
+}
+assert.ok(keyPoints(passages).every(({ text }) => pages.join(' ').includes(text)), 'key points are the notes\u2019 own words');
+assert.deepEqual([makeQuiz([]), keyPoints([]), cutPassages('x', [''])], [[], [], []]);
 console.log('ok');
