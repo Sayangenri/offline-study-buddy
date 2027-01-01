@@ -21,7 +21,7 @@ Speak, and an AI on your phone answers out loud. Hearing, thinking and speaking 
 
 ## Measure it
 
-Unplug the phone, open **Measure speed and battery** and start the 10-minute test. The app asks itself questions
+Unplug the phone, tap **Speed test** and start the 10-minute test. The app asks itself questions
 through the same hearing, thinking and speaking steps, then reports time to first word, tokens per second and battery
 used. **Copy results** puts them on the clipboard.
 
@@ -51,6 +51,9 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 
 - [`src/assistant.js`](src/assistant.js) has all the SDK code: load the models, listen, transcribe, answer, speak.
 - [`src/benchmark.js`](src/benchmark.js) is the speed and battery test.
+- [`src/string.js`](src/string.js) draws the string across the screen. It fills as the models download and moves with your
+  voice and the app's. It stops drawing when still, and during the speed test, so it doesn't add to the battery result.
+- [`src/motion.js`](src/motion.js) fades in each word and flies a plane across when the network goes off.
 - [`scripts/`](scripts) makes the small model files in `public/models`. See [NOTES.md](../NOTES.md) for what was tried.
 - [`src/joined-download.js`](src/joined-download.js) joins our smaller vocabulary to the official model file as it downloads.
 - [`public/sw.js`](public/sw.js) keeps the page and engines on the phone so it opens with no network.
