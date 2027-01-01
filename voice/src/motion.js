@@ -6,7 +6,8 @@ const WORD_GAP_MS = 35;
 export function revealWords(element) {
   const shown = [];
   return (text) => {
-    const words = text.split(' ').filter(Boolean);
+    const words = text.match(/\S+/g) ?? [];
+    const gaps = text.match(/\s+/g) ?? []; // line breaks matter in lists and letters
     let fresh = 0;
     words.forEach((word, i) => {
       if (shown[i]) {
@@ -19,7 +20,7 @@ export function revealWords(element) {
       span.textContent = word;
       span.style.animationDelay = `${fresh * WORD_GAP_MS}ms`;
       fresh += 1;
-      if (i) element.append(' ');
+      if (i) element.append(gaps[i - 1]);
       element.append(span);
       shown.push(span);
     });

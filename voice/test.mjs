@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const source = fs.readFileSync(new URL('./src/assistant.js', import.meta.url), 'utf8');
 const pick = (from, to) => source.slice(source.indexOf(from), source.indexOf(to)).replaceAll('export ', '');
 const { needsInternet, takeSentences } = new Function(`
-  ${pick('const LIVE_FACTS', 'const style')}
+  ${pick('const LIVE_FACTS', 'function style')}
   ${pick('export function takeSentences', 'const speakable')}
   return { needsInternet, takeSentences };
 `)();

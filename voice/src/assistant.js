@@ -83,6 +83,11 @@ const STYLE = {
   webgpu: { prompt: 'You are a voice assistant. Answer in one to three short, plain sentences.', maxTokens: 120 },
   cpu: { prompt: 'You are a voice assistant. Answer in one short, plain sentence.', maxTokens: 48 },
 };
+// Typed conversations can run longer. In study mode the model is handed the notes to answer from.
+const WRITTEN = {
+  chat: { prompt: 'You are a helpful assistant. Answer clearly in one short paragraph of plain text.', webgpu: 220, cpu: 90 },
+  study: { prompt: 'You help a student revise. Use only the text you are given. Answer in one to three short, plain sentences.', webgpu: 120, cpu: 60 },
+};
 // A model this small makes up an answer when asked for live facts, whatever the prompt says.
 // So the obvious cases never reach it.
 const LIVE_FACTS = new RegExp([
@@ -94,7 +99,10 @@ const LIVE_FACTS = new RegExp([
 const LIVE_REPLY = 'I work offline, so I can’t check that.';
 export const needsInternet = (question) => LIVE_FACTS.test(question);
 
-const style = () => STYLE[RunAnywhere.runtime.active] ?? STYLE.cpu;
+function style(kind) {
+  const engine = RunAnywhere.runtime.active === 'webgpu' ? 'webgpu' : 'cpu';
+  return WRITTEN[kind] ? { prompt: WRITTEN[kind].prompt, maxTokens: WRITTEN[kind][engine] } : STYLE[engine];
+}
 const MAX_HISTORY = 4; // messages: keeps prompts short, which keeps slow phones quick
 
 const playback = new AudioPlayback();
@@ -257,7 +265,8 @@ export function voiceLevel() {
   return Math.min(1, Math.sqrt(window.reduce((sum, x) => sum + x * x, 0) / window.length) * 8);
 }
 
-const speakable = (text) => text.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
+const readable = (text) => text.replace(/[*_#`]/g, '').replace(/[^\S\n]+/g, ' ').trim();
+const speakable = (text) => readable(text).replace(/\s+/g, ' ');
 
 export async function synthesize(text) {
   const audio = await RunAnywhere.tts.synthesize(text, { format: 'pcm' });
@@ -266,14 +275,18 @@ export async function synthesize(text) {
 }
 
 /**
- * Answer out loud. Sentences are spoken while the rest is still being written.
+ * Answer a question. With `aloud`, sentences are spoken while the rest is still being written.
+ * `kind` is voice, chat or study. `notes` is text to answer from, and `fixed` a ready-made answer.
  * Returns the answer and its timings; `startedAt` is when the person stopped talking.
  */
-export async function answer(question, history, { startedAt, signal, onText, onSpeaking }) {
+export async function answer(question, history, {
+  startedAt, signal, onText, onSpeaking, kind = 'voice', aloud = true, notes = '', fixed = '',
+}) {
+  const { prompt, maxTokens } = style(kind);
   const messages = [
-    { role: 'system', content: style().prompt },
+    { role: 'system', content: prompt },
     ...history.slice(-MAX_HISTORY),
-    { role: 'user', content: question },
+    { role: 'user', content: notes ? `${notes}\n\nUsing only the text above, answer this: ${question}` : question },
   ];
   let text = '';
   let pending = '';
@@ -287,7 +300,7 @@ export async function answer(question, history, { startedAt, signal, onText, onS
   let playing = Promise.resolve();
   const say = (piece) => {
     const clean = speakable(piece);
-    if (!clean) return;
+    if (!clean || !aloud) return;
     spoken += 1;
     const audio = synthesis.then(() => (signal.aborted || failure ? null : synthesize(clean)));
     synthesis = audio.catch((error) => { failure ??= error; });
@@ -310,23 +323,24 @@ export async function answer(question, history, { startedAt, signal, onText, onS
   signal.addEventListener('abort', silence, { once: true });
 
   try {
-    const live = needsInternet(question);
-    if (live) {
-      text = LIVE_REPLY;
+    const ready = fixed || (!notes && needsInternet(question) ? LIVE_REPLY : '');
+    if (ready) {
+      text = ready;
       pending = text;
       onText(text);
     }
-    const stream = live ? [] : RunAnywhere.llm.generateStream(messages, {
-      model: LLM_ID, maxOutputTokens: style().maxTokens, temperature: 0.2, repetitionPenalty: 1.05,
+    const stream = ready ? [] : RunAnywhere.llm.generateStream(messages, {
+      model: LLM_ID, maxOutputTokens: maxTokens, temperature: 0.2, repetitionPenalty: 1.05,
     });
     for await (const event of stream) {
       if (signal.aborted) break; // leaving the loop cancels the generation
       if (event.type === 'textDelta') {
         text += event.text;
+        if (!aloud && text.trim()) firstWordMs ??= performance.now() - startedAt;
         const { pieces, rest } = takeSentences(pending + event.text, spoken === 0);
         pending = rest;
         pieces.forEach(say);
-        onText(speakable(text));
+        onText(readable(text));
       } else if (event.type === 'completed') {
         result = event.result;
       } else if (event.type === 'failed') {
@@ -340,7 +354,7 @@ export async function answer(question, history, { startedAt, signal, onText, onS
     signal.removeEventListener('abort', silence);
   }
   return {
-    text: speakable(text),
+    text: readable(text),
     firstWordMs,
     tokens: result?.outputTokens ?? 0,
     tokensPerSecond: result?.tokensPerSecond ?? 0,
