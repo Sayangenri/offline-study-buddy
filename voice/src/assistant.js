@@ -6,52 +6,52 @@ import { LlamaCPP } from '@runanywhere/web-llamacpp';
 import { ONNX } from '@runanywhere/web-onnx';
 
 const HF = 'https://huggingface.co';
-const WHISPER = `${HF}/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43`;
+const CONFORMER = `${HF}/csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-small/resolve/808a1d9d688b060b008b4fb50817e0b1cb51e572`;
+const VOICE = 'vits-piper-en_US-ljspeech-medium-packed'; // made by scripts/pack_voice.py
 
 const MODELS = [
   {
-    id: 'whisper-tiny-en-int8',
-    name: 'Whisper tiny (hearing)',
+    id: 'nemo-ctc-en-conformer-small', // the SDK looks for "ctc" in the id
+    name: 'the hearing model',
     category: ModelCategory.MODEL_CATEGORY_SPEECH_RECOGNITION,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_SHERPA,
     format: ModelFormat.MODEL_FORMAT_ONNX,
     files: [
-      { url: `${WHISPER}/tiny.en-encoder.int8.onnx`, filename: 'tiny.en-encoder.int8.onnx', role: 'primary', sizeBytes: 12_937_772 },
-      { url: `${WHISPER}/tiny.en-decoder.int8.onnx`, filename: 'tiny.en-decoder.int8.onnx', role: 'companion', sizeBytes: 89_853_865 },
-      { url: `${WHISPER}/tiny.en-tokens.txt`, filename: 'tiny.en-tokens.txt', role: 'tokenizer', sizeBytes: 835_554 },
+      { url: `${CONFORMER}/model.int8.onnx`, filename: 'model.int8.onnx', role: 'primary', sizeBytes: 46_419_854 },
+      { url: `${CONFORMER}/tokens.txt`, filename: 'tokens.txt', role: 'tokenizer', sizeBytes: 11_611 },
     ],
-    sizeBytes: 103_627_191,
-    memoryRequiredBytes: 180_000_000,
+    sizeBytes: 46_431_465,
+    memoryRequiredBytes: 90_000_000,
   },
   {
-    id: 'lfm2.5-350m-q4_k_m',
-    name: 'LFM2.5 350M (thinking)',
+    id: 'lfm2.5-230m-q4_k_m',
+    name: 'the thinking model',
     category: ModelCategory.MODEL_CATEGORY_LANGUAGE,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_LLAMA_CPP,
     format: ModelFormat.MODEL_FORMAT_GGUF,
-    url: `${HF}/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_K_M.gguf`,
-    sizeBytes: 229_312_224,
-    memoryRequiredBytes: 300_000_000,
+    url: `${HF}/LiquidAI/LFM2.5-230M-GGUF/resolve/03502067c64ce32ac4fe87b0cec0310a1a13d3e9/LFM2.5-230M-Q4_K_M.gguf`,
+    sizeBytes: 153_406_304,
+    memoryRequiredBytes: 190_000_000,
     contextLength: 2048,
   },
   {
-    id: 'vits-piper-en_US-lessac-medium',
-    name: 'Piper Lessac (speaking)',
+    id: VOICE,
+    name: 'the voice',
     category: ModelCategory.MODEL_CATEGORY_SPEECH_SYNTHESIS,
     framework: InferenceFramework.INFERENCE_FRAMEWORK_SHERPA,
     format: ModelFormat.MODEL_FORMAT_ONNX,
-    url: `${HF}/runanywhere/vits-piper-en_US-lessac-medium/resolve/284ea661463e00d28bb408752c69f433f72bb683/vits-piper-en_US-lessac-medium.tar.gz`,
+    url: `${location.origin}/models/${VOICE}.tar.gz`,
     archive: 'tarGz',
-    sizeBytes: 67_389_394,
+    sizeBytes: 14_709_838,
     memoryRequiredBytes: 90_000_000,
   },
 ];
 const LLM_ID = MODELS[1].id;
 export const DOWNLOAD_BYTES = MODELS.reduce((sum, model) => sum + model.sizeBytes, 0);
 
-// Workaround for SDK 0.20.27: without a usable GPU, hearing and speaking fail to load because
-// nothing has created the shared thread pool they expect. Loading any plain ONNX model first
-// creates it, so this is a 250-byte one shipped with the page. Details are in NOTES.md.
+// Workaround for SDK 0.20.27: on CPU, hearing and speaking fail to load because nothing has created the
+// shared thread pool they expect. Loading any plain ONNX model first creates it, so this is a
+// 250-byte one shipped with the page. Details are in NOTES.md.
 const WARMUP = {
   id: 'cpu-speech-warmup',
   name: 'CPU speech warm-up',
@@ -86,7 +86,7 @@ const style = () => STYLE[RunAnywhere.runtime.active] ?? STYLE.cpu;
 const MAX_HISTORY = 4; // messages: keeps prompts short, which keeps slow phones quick
 
 const playback = new AudioPlayback();
-let needed = MODELS;
+const NEEDED = [WARMUP, ...MODELS];
 
 /** Start the SDK and its two engines. Returns true if the models are already on this device. */
 export async function startEngines(acceleration) {
@@ -95,16 +95,26 @@ export async function startEngines(acceleration) {
   }
   await RunAnywhere.initialize({ environment: 'development' });
   await LlamaCPP.register({ acceleration, requireBackendWorker: true });
-  await ONNX.register({ acceleration, threads: 2, requireBackendWorker: true });
-  if (ONNX.accelerationMode === 'cpu') needed = [WARMUP, ...MODELS];
-  for (const model of needed) RunAnywhere.models.register(model);
+  // These small speech models run faster on CPU, which also leaves the GPU to the language model.
+  await ONNX.register({ acceleration: 'cpu', threads: 2, requireBackendWorker: true });
+  for (const model of NEEDED) RunAnywhere.models.register(model);
   await RunAnywhere.storage.refresh();
   return missingModels().length === 0;
 }
 
 function missingModels() {
   const saved = new Set(RunAnywhere.models.list({ downloadedOnly: true }).map((model) => model.id));
-  return needed.filter((model) => !saved.has(model.id));
+  return NEEDED.filter((model) => !saved.has(model.id));
+}
+
+async function download(model, onFraction) {
+  for await (const event of RunAnywhere.models.download(model.id)) {
+    if (event.type === 'progress') {
+      onFraction(Math.min(1, event.overallProgress ?? event.bytesDone / event.bytesTotal ?? 0));
+    } else if (event.type === 'failed') {
+      throw new Error(event.error?.message ?? `Could not download ${model.name}.`);
+    }
+  }
 }
 
 /** Download whatever is missing, then load all three models. */
@@ -112,20 +122,27 @@ export async function loadModels(onStatus) {
   const missing = missingModels();
   if (missing.length) await requestPersistentStorage();
   let done = DOWNLOAD_BYTES - missing.reduce((sum, model) => sum + model.sizeBytes, 0);
+  const report = (model) => (fraction) => onStatus(
+    `Downloading ${model.name}`, Math.min(1, (done + model.sizeBytes * fraction) / DOWNLOAD_BYTES),
+  );
   for (const model of missing) {
-    for await (const event of RunAnywhere.models.download(model.id)) {
-      if (event.type === 'progress') {
-        const fraction = Math.min(1, event.overallProgress ?? event.bytesDone / event.bytesTotal ?? 0);
-        onStatus(`Downloading ${model.name}`, (done + model.sizeBytes * fraction) / DOWNLOAD_BYTES);
-      } else if (event.type === 'failed') {
-        throw new Error(event.error?.message ?? `Could not download ${model.name}.`);
-      }
-    }
+    await download(model, report(model));
     done += model.sizeBytes;
   }
-  for (const model of needed) {
+  for (const model of NEEDED) {
     onStatus(`Loading ${model.name}`, null);
-    await RunAnywhere.models.load(model.id);
+    try {
+      await RunAnywhere.models.load(model.id);
+    } catch (error) {
+      // Closing the page mid-download can leave a broken copy that the SDK lists as complete.
+      if (!navigator.onLine) throw error;
+      console.warn(`${model.id} did not load, downloading it again:`, error);
+      await RunAnywhere.models.delete(model.id);
+      RunAnywhere.models.register(model);
+      await download(model, (fraction) => onStatus(`Repairing ${model.name}`, fraction));
+      onStatus(`Loading ${model.name}`, null);
+      await RunAnywhere.models.load(model.id);
+    }
   }
   // The first use of each model is slow, so get it over with before the first real question.
   onStatus('Warming up', null);
@@ -181,7 +198,8 @@ export async function listen(onLevel) {
 
 export async function transcribe(samples, sampleRate) {
   const result = await RunAnywhere.stt.transcribe(RunAnywhere.AudioInput.float32(samples, sampleRate));
-  return result.text.replace(/\[.*?\]|\(.*?\)/g, '').trim(); // drops "[BLANK_AUDIO]" style tags
+  const text = result.text.trim(); // this model writes in lower case
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // ---------- Answering ----------

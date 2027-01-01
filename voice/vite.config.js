@@ -36,7 +36,7 @@ function offlineBuild() {
         }
       }
       // Engines are large and only one variant is used, so they are cached on first use.
-      const shell = listFiles(dir).filter((file) => file !== 'sw.js' && !/racommons|\.wasm$/.test(file)).sort();
+      const shell = listFiles(dir).filter((file) => file !== 'sw.js' && !/racommons|\.wasm$|^models\//.test(file)).sort();
       const hash = createHash('sha256');
       for (const file of shell) hash.update(file).update(fs.readFileSync(path.join(dir, file)));
       const swPath = path.join(dir, 'sw.js');

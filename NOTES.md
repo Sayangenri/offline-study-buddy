@@ -139,3 +139,16 @@ The error also suggests setting them on `register()`, where `LlamaCPP.register` 
 
 - Hearing, thinking and speaking came from one SDK, with matching names for each step.
 - With a GPU, the whole loop ran in a browser tab with no native code.
+
+### Getting the web download from 400 MB to 215 MB
+
+Measured on an M5 Mac in Chrome, SDK 0.20.27.
+
+- **Hearing:** the SDK also takes NeMo CTC models if the id contains `ctc`. Conformer small (46 MB) got 20 of 24
+  synthetic test clips right. Whisper tiny (104 MB) got every question right apart from one small word, so the saving costs accuracy on names.
+- **Thinking:** LFM2.5 230M kept nearly all the simple answers right. SmolLM2 135M was smaller but failed "how many days
+  are in a week" and "12 times 3".
+- **Speaking:** the ready-made int8 Piper voice is small but 5 to 7 times slower in the browser, and the fp16 one does not
+  load. `voice/scripts/pack_voice.py` stores 8-bit weights that turn back into normal ones at load, so speed is unchanged.
+- Closing the page mid-download can leave an unpacked archive incomplete while the SDK lists it as downloaded. The app
+  downloads a model again if it fails to load.

@@ -9,15 +9,15 @@ Speak, and an AI on your phone answers out loud. Hearing, thinking and speaking 
 
 ## Try it on a phone
 
-1. On Wi-Fi, open the link in Chrome on Android and tap **Download models** (400 MB, once).
+1. On Wi-Fi, open the link in Chrome on Android and tap **Download models** (215 MB, once).
 2. Wait for "Running on this device". In Chrome's menu, choose **Add to Home screen**.
 3. Turn on airplane mode, open the app again and tap the microphone.
 
 | Model | Job | Size |
 |---|---|---|
-| Whisper tiny (English) | Speech to text | 104 MB |
-| LFM2.5 350M | Writes the answer | 229 MB |
-| Piper Lessac | Text to speech | 67 MB |
+| NeMo Conformer CTC small (English, int8) | Speech to text | 46 MB |
+| LFM2.5 230M (Q4_K_M) | Writes the answer | 153 MB |
+| Piper LJSpeech (repacked) | Text to speech | 15 MB |
 
 ## Measure it
 
@@ -29,13 +29,13 @@ Results so far, from Chrome on an Apple M5 Mac. **These are not phone numbers**,
 
 | | Time to first word | Tokens per second |
 |---|---|---|
-| GPU | 1.9 s | 50 |
-| CPU only | 2.2 s | 26 |
+| GPU | 1.3 s | 95 |
+| CPU only | 2.4 s | 37 |
 
 Medians from 30-second runs. When you speak, the clock starts when your voice stops, so the app's 0.9 s wait for
 silence is included. In the test there is no such wait.
 
-Add `?engine=cpu` to the address to turn the GPU off. On some phones that may be faster.
+Add `?engine=cpu` to the address to turn the GPU off. Hearing and speaking always run on the CPU. On some phones that may be faster.
 
 ## Run it locally
 
@@ -51,6 +51,7 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 
 - [`src/assistant.js`](src/assistant.js) has all the SDK code: load the models, listen, transcribe, answer, speak.
 - [`src/benchmark.js`](src/benchmark.js) is the speed and battery test.
+- [`scripts/pack_voice.py`](scripts/pack_voice.py) makes the small voice file: English data only, weights stored as 8-bit.
 - [`public/sw.js`](public/sw.js) keeps the page and engines on the phone so it opens with no network.
 
 With a GPU, each sentence is spoken while the next is still being written. The SDK can't stream on CPU yet, so there
@@ -61,6 +62,6 @@ the answer is kept to one sentence.
 - It is a very small model. It gets facts wrong, so treat it as a demo.
 - It can't know live facts and tends to invent them. Common questions about today's weather, scores, prices or the time
   get a fixed "I can't check that" reply from a simple rule, not from the model.
-- English only.
-- The LFM2.5 model has its own [licence](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE). Read it before
+- English only. Names and unusual words are often misheard: in tests it never got "Karnataka" right.
+- The LFM2.5 model has its own [licence](https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/blob/main/LICENSE). Read it before
   commercial use.
