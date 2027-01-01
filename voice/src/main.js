@@ -1,6 +1,9 @@
 import { DOWNLOAD_BYTES, answer, engineInfo, listen, loadModels, startEngines, transcribe, voiceLevel } from './assistant.js';
 import { runBenchmark } from './benchmark.js';
+import { addNote, allNotes, allPassages, openLibrary, readFile, removeNote } from './library.js';
 import { flyPlane, revealWords } from './motion.js';
+import { keyPoints, keyTerms, search } from './notes.js';
+import { runQuiz, sourceName } from './quiz.js';
 import { createString } from './string.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,10 +16,22 @@ const acceleration = options.get('engine') === 'cpu' ? 'cpu' : 'auto';
 const string = createString($('string'));
 const minutes = Number(options.get('minutes')) || 10;
 
-let history = [];
+const TABS = {
+  voice: { idle: 'Tap to talk', title: 'Ask me something out loud' },
+  chat: { idle: 'Type a question', title: 'Ask me anything' },
+  study: { idle: 'Ask about your notes' },
+};
+const NOT_IN_NOTES = 'I couldn’t find that in your notes. Try other words, or ask it in Chat.';
+
+// In tests the model got amounts wrong even with the right line in front of it, so the notes answer these alone.
+const ASKS_AMOUNT = /\b(how (many|much|long|far|old|fast|big|hot|cold|often)|what (year|date|number|percent(age)?)|when (was|were|did|is))\b/i;
+
+let tab = 'voice';
+const history = []; // voice and chat are one conversation
+let lastStudyQuestion = '';
 let ready = false;
 let micLevel = 0;
-let current = null; // { stop } while listening, thinking or speaking
+let current = null; // { stop, cancel } while listening, thinking or speaking
 
 // ---------- Small screen helpers ----------
 
@@ -41,32 +56,47 @@ function showError(error) {
   $('error').hidden = !text;
 }
 
-function setMode(mode, status) {
+function setMode(mode, status = TABS[tab].idle) {
   if (mode) $('mic').dataset.busy = mode;
   else delete $('mic').dataset.busy;
   $('mic').setAttribute('aria-label', mode ? 'Stop' : 'Talk');
   $('status').textContent = status;
+  $('text').placeholder = status;
+  updateSend();
   // The string stays still during the speed test, so drawing it doesn't use up battery.
   if (mode === 'listening') string.setMode(mode, () => micLevel);
   else if (mode === 'speaking') string.setMode(mode, voiceLevel);
   else string.setMode(mode === 'thinking' ? mode : 'rest');
   $('bench-start').textContent = mode === 'testing' ? 'Stop test' : `Start ${minutes}-minute test`;
   $('bench-start').disabled = Boolean(mode) && mode !== 'testing';
-  for (const button of $('samples').children) button.disabled = Boolean(mode);
+  for (const button of document.querySelectorAll('#samples button, #study-samples button')) button.disabled = Boolean(mode);
+}
+
+/** One button next to the text box: talk when it is empty, send when it isn't, stop while busy. */
+function updateSend() {
+  const busy = $('mic').dataset.busy;
+  const does = busy ? 'stop' : $('text').value.trim() ? 'send' : 'talk';
+  $('send').dataset.does = does;
+  $('send').dataset.busy = busy ?? '';
+  $('send').setAttribute('aria-label', { stop: 'Stop', send: 'Send', talk: 'Talk' }[does]);
 }
 
 /** Keep the newest words in view. */
-function followChat() {
-  $('chat').scrollTop = $('chat').scrollHeight;
+function followChat(thread) {
+  thread.scrollTop = thread.scrollHeight;
 }
 
-function addTurn(who, text = '') {
-  $('empty').hidden = true;
+function addToThread(thread, node) {
+  for (const empty of thread.querySelectorAll('.empty')) empty.hidden = true;
+  thread.append(node);
+  followChat(thread);
+}
+
+function addTurn(thread, who, text = '') {
   const turn = document.createElement('p');
   turn.className = `turn ${who}`;
   turn.textContent = text;
-  $('chat').append(turn);
-  followChat();
+  addToThread(thread, turn);
   return turn;
 }
 
@@ -77,31 +107,73 @@ function showNumbers({ firstWordMs, tokens, tokensPerSecond }) {
 
 // ---------- One conversation turn ----------
 
-async function reply(question, startedAt, controller) {
-  addTurn('user', question);
-  const reveal = revealWords(addTurn('assistant'));
+/** Speak and it speaks back. Type and it writes back, except in the voice tab. */
+async function reply(question, startedAt, controller, spoken = false) {
+  const kind = tab;
+  const thread = kind === 'study' ? $('study-chat') : $('chat');
+  addTurn(thread, 'user', question);
+  const more = {};
+  if (kind === 'study') {
+    let found = search(allPassages(), question);
+    // "Why is that?" only makes sense together with the question before it.
+    if (!found.quote && question.split(' ').length < 6) found = search(allPassages(), `${lastStudyQuestion} ${question}`);
+    if (found.quote) {
+      more.notes = found.passages.map((passage) => passage.text).join('\n\n');
+      lastStudyQuestion = question;
+      addToThread(thread, noteQuote(found.quote, 'Your notes say'));
+      if (ASKS_AMOUNT.test(question)) {
+        if (spoken) {
+          await answer(question, [], {
+            startedAt, signal: controller.signal, fixed: found.quote.text, onText() {}, onSpeaking: () => setMode('speaking', 'Speaking. Tap to stop'),
+          });
+        }
+        return;
+      }
+    } else more.fixed = NOT_IN_NOTES;
+  }
+  const reveal = revealWords(addTurn(thread, more.notes ? 'assistant explained' : 'assistant'));
   setMode('thinking', 'Thinking…');
-  const result = await answer(question, history, {
+  const result = await answer(question, kind === 'study' ? [] : history, {
+    kind: kind === 'voice' ? undefined : kind,
+    aloud: spoken || kind === 'voice',
+    ...more,
     startedAt,
     signal: controller.signal,
     onText: (text) => {
       reveal(text);
-      followChat();
+      followChat(thread);
     },
     onSpeaking: () => setMode('speaking', 'Speaking. Tap to stop'),
   });
-  if (result.text) history.push({ role: 'user', content: question }, { role: 'assistant', content: result.text });
+  if (result.text && kind !== 'study') history.push({ role: 'user', content: question }, { role: 'assistant', content: result.text });
   showNumbers(result);
+}
+
+function noteQuote({ text, passage }, lead) {
+  const figure = document.createElement('figure');
+  const quote = document.createElement('blockquote');
+  const caption = document.createElement('figcaption');
+  quote.textContent = text;
+  caption.textContent = lead ? `${lead} (${sourceName(passage)})` : sourceName(passage);
+  figure.append(caption, quote);
+  if (lead && passage.text !== text) {
+    const more = document.createElement('details');
+    const label = document.createElement('summary');
+    label.textContent = 'Show the lines around it';
+    more.append(label, passage.text);
+    figure.append(more);
+  }
+  return figure;
 }
 
 /** Run one turn and always hand the microphone button back. */
 async function turn(work) {
   const controller = new AbortController();
-  current = { stop: () => controller.abort() };
+  current = { stop: () => controller.abort(), cancel: () => controller.abort() };
   showError('');
-  let status = 'Tap to talk';
+  let status;
   try {
-    status = (await work(controller)) ?? status;
+    status = await work(controller);
   } catch (error) {
     console.error(error);
     showError(error?.name === 'NotAllowedError'
@@ -118,17 +190,17 @@ const talk = () => turn(async (controller) => {
   setMode('listening', 'Starting the microphone…');
   const session = await listen((level) => { micLevel = level; });
   if (controller.signal.aborted) session.stop();
-  current = { stop: session.stop };
+  current = { stop: session.stop, cancel: () => { controller.abort(); session.stop(); } };
   setMode('listening', 'Listening…');
   const { samples, sampleRate, spoke, endedAt } = await session.recording;
   if (controller.signal.aborted) return undefined;
   if (!spoke) return 'I didn’t hear anything. Tap to try again';
-  current = { stop: () => controller.abort() };
+  current = { stop: () => controller.abort(), cancel: () => controller.abort() };
   setMode('thinking', 'Understanding…');
   const question = await transcribe(samples, sampleRate);
   if (controller.signal.aborted) return undefined;
   if (!question) return 'I couldn’t make that out. Tap to try again';
-  await reply(question, endedAt, controller);
+  await reply(question, endedAt, controller, true);
   return undefined;
 });
 
@@ -138,20 +210,202 @@ $('mic').addEventListener('click', () => {
   else talk();
 });
 
-for (const question of SAMPLES) {
+const ask = (question) => turn((controller) => reply(question, performance.now(), controller));
+
+function questionButton(question) {
   const button = document.createElement('button');
   button.textContent = question;
-  button.addEventListener('click', () => turn((controller) => reply(question, performance.now(), controller)));
-  $('samples').append(button);
+  button.addEventListener('click', () => { if (!current) ask(question); });
+  return button;
+}
+$('samples').append(...SAMPLES.map(questionButton));
+
+// ---------- Typing ----------
+
+function fitText() {
+  $('text').style.height = 'auto';
+  $('text').style.height = `${$('text').scrollHeight}px`;
+  updateSend();
+}
+$('text').addEventListener('input', fitText);
+$('text').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!current && $('text').value.trim()) $('composer').requestSubmit();
+});
+$('composer').addEventListener('submit', (event) => {
+  event.preventDefault();
+  string.pluck(0.9, 0.6);
+  if (current) {
+    current.stop();
+    return;
+  }
+  const question = $('text').value.trim();
+  if (tab === 'study' && !allNotes().length) {
+    showError('Add some notes first, or try the sample notes.');
+    return;
+  }
+  if (!question) {
+    talk();
+    return;
+  }
+  $('text').value = '';
+  fitText();
+  ask(question);
+});
+
+// ---------- Voice, Chat and Study tabs ----------
+
+function openTab(name) {
+  if (name !== tab) current?.cancel();
+  tab = name;
+  document.body.dataset.tab = name;
+  for (const button of $('tabs').children) {
+    if (button.dataset.tab === name) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  }
+  $('chat').hidden = name === 'study';
+  $('study').hidden = name !== 'study';
+  if (TABS[name].title) $('empty-title').textContent = TABS[name].title;
+  showError('');
+  if (!current) setMode(null);
+  followChat(name === 'study' ? $('study-chat') : $('chat'));
+  localStorage.setItem('tab', name);
+}
+$('tabs').addEventListener('click', (event) => {
+  const name = event.target.dataset.tab;
+  if (!name || name === tab) return;
+  openTab(name);
+  string.pluck({ voice: 0.17, chat: 0.5, study: 0.83 }[name], 0.8);
+});
+
+// ---------- Studying ----------
+
+function showNotes() {
+  const notes = allNotes();
+  $('study-bar').hidden = !notes.length;
+  $('notes-open').textContent = `Notes (${notes.length})`;
+  const started = $('study-chat').querySelector('.turn, .card, figure');
+  $('study-start').hidden = Boolean(notes.length || started);
+  $('study-empty').hidden = Boolean(!notes.length || started);
+  $('study-samples').replaceChildren(
+    ...keyTerms(allPassages()).filter(({ term }) => !term.includes('-')).slice(0, 3).map(({ term }) => questionButton(`Tell me about ${term}`)),
+  );
+  $('notes-list').replaceChildren(...notes.map(({ id, name, pages }) => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    const remove = document.createElement('button');
+    label.textContent = pages.length > 1 ? `${name} (${pages.length} pages)` : name;
+    remove.className = 'quiet';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', `Remove ${name}`);
+    remove.addEventListener('click', async () => {
+      await removeNote(id);
+      showNotes();
+      if (!allNotes().length) $('notes').close();
+    });
+    item.append(label, remove);
+    return item;
+  }));
+}
+
+async function addFiles(files) {
+  $('notes').close();
+  showError('');
+  string.setMode('thinking');
+  try {
+    for (const file of files) {
+      $('text').placeholder = `Reading ${file.name}…`;
+      const pages = await readFile(file, (page, total) => {
+        $('text').placeholder = `Reading page ${page} of ${total}…`;
+      });
+      await addNote(file.name.replace(/\.\w+$/, ''), pages);
+      string.pluck(0.5, 1);
+    }
+  } catch (error) {
+    console.error(error);
+    showError(error);
+  }
+  if (!current) setMode(null);
+  showNotes();
+}
+
+for (const button of document.querySelectorAll('.add-file')) button.addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const files = [...$('file').files];
+  $('file').value = '';
+  if (files.length) await addFiles(files);
+});
+$('sample-notes').addEventListener('click', async () => {
+  const name = 'photosynthesis-notes.pdf';
+  const response = await fetch(`/sample/${name}`);
+  await addFiles([new File([await response.blob()], name, { type: 'application/pdf' })]);
+});
+$('notes-open').addEventListener('click', () => {
+  $('paste-form').hidden = true;
+  $('notes').showModal();
+});
+for (const button of document.querySelectorAll('.paste')) {
+  button.addEventListener('click', () => {
+    $('paste-form').hidden = false;
+    if (!$('notes').open) $('notes').showModal();
+    $('paste-name').focus();
+  });
+}
+$('paste-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('notes').close();
+  try {
+    await addNote($('paste-name').value.trim() || `Notes ${allNotes().length + 1}`, [$('paste-text').value]);
+    $('paste-form').reset();
+  } catch (error) {
+    showError(error);
+  }
+  showNotes();
+});
+$('quiz').addEventListener('click', () => runQuiz(allPassages(), {
+  add: (node) => addToThread($('study-chat'), node),
+  onAnswer: (right) => string.pluck(0.5, right ? 1.4 : 0.3),
+}));
+$('points').addEventListener('click', () => {
+  const points = keyPoints(allPassages());
+  const heading = addTurn($('study-chat'), 'assistant', points.length ? 'Key points, in your notes’ own words:' : 'These notes are too short to pick key points from.');
+  for (const point of points) addToThread($('study-chat'), noteQuote(point));
+  heading.scrollIntoView({ block: 'start' });
+});
+
+// Opening the phone keyboard shrinks the page. Keep the newest words in view.
+addEventListener('resize', () => followChat(tab === 'study' ? $('study-chat') : $('chat')));
+
+// ---------- Installing ----------
+
+let installPrompt = null;
+const offerInstall = (event) => {
+  installPrompt = event;
+  for (const button of document.querySelectorAll('.install')) button.hidden = !event;
+};
+addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  offerInstall(event);
+});
+addEventListener('appinstalled', () => offerInstall(null));
+for (const button of document.querySelectorAll('.install')) {
+  button.addEventListener('click', async () => {
+    const prompt = installPrompt;
+    offerInstall(null); // the browser lets it be used once
+    await prompt?.prompt();
+  });
 }
 
 // ---------- Speed and battery test ----------
 
 $('bench-start').textContent = `Start ${minutes}-minute test`;
 $('bench-open').addEventListener('click', () => $('bench').showModal());
-$('bench').addEventListener('click', (event) => {
-  if (event.target === $('bench')) $('bench').close(); // a click outside the panel
-});
+for (const dialog of [$('bench'), $('notes')]) {
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close(); // a click outside the panel
+  });
+}
 
 const runTest = () => turn(async (controller) => {
   setMode('testing', 'Testing. Tap to stop');
@@ -197,9 +451,13 @@ async function prepare() {
     showError(navigator.onLine ? error : 'You’re offline, and the models aren’t on this device yet. Connect once to download them.');
     return;
   }
+  await openLibrary();
+  showNotes();
   show('talk');
   string.setFill(1);
-  string.setMode('rest');
+  // ?mode=study opens a tab directly. Otherwise it is the one used last.
+  const wanted = [options.get('mode'), localStorage.getItem('tab')].find((name) => name in TABS);
+  openTab(wanted ?? 'voice');
   string.pluck(0.3, 1.4);
   ready = true;
   updateBadge();

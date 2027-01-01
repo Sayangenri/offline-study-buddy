@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <title>Offline Voice Buddy</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="A voice assistant that runs entirely on your own device. Works in airplane mode.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="description" content="A voice, chat and study assistant that runs entirely on your own device. Works in airplane mode.">
   <meta name="theme-color" content="#173d2b">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -34,11 +34,43 @@
     </section>
 
     <section id="talk" hidden>
-      <div id="chat" aria-live="polite" tabindex="0" aria-label="Conversation">
-        <div id="empty">
-          <h2>Ask me something out loud</h2>
+      <nav id="tabs" aria-label="Modes">
+        <button data-tab="voice">Voice</button>
+        <button data-tab="chat">Chat</button>
+        <button data-tab="study">Study</button>
+      </nav>
+
+      <div id="chat" class="thread" aria-live="polite" tabindex="0" aria-label="Conversation">
+        <div id="empty" class="empty">
+          <h2 id="empty-title">Ask me something out loud</h2>
           <p>Or try one of these:</p>
-          <div id="samples"></div>
+          <div id="samples" class="choices"></div>
+          <button class="quiet install" hidden>Install as an app</button>
+        </div>
+      </div>
+
+      <div id="study" hidden>
+        <div id="study-bar">
+          <button id="notes-open" class="quiet"></button>
+          <button id="quiz" class="quiet">Quiz me</button>
+          <button id="points" class="quiet">Key points</button>
+        </div>
+        <div id="study-chat" class="thread" aria-live="polite" tabindex="0" aria-label="Study conversation">
+          <div id="study-start" class="empty">
+            <h2>Study from your own notes</h2>
+            <p>Add a PDF or paste some text. You can ask questions and take quizzes, and every answer shows the line it came from.</p>
+            <div class="choices">
+              <button class="primary add-file">Add a PDF or text file</button>
+              <button class="paste">Paste text</button>
+              <button id="sample-notes">Try sample notes</button>
+            </div>
+            <button class="quiet install" hidden>Install as an app</button>
+          </div>
+          <div id="study-empty" class="empty" hidden>
+            <h2>What shall we revise?</h2>
+            <p>Ask about your notes, or start here:</p>
+            <div id="study-samples" class="choices"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -60,7 +92,35 @@
       <div><dt>Tokens/s</dt><dd id="speed">–</dd></div>
       <div><dt>API cost</dt><dd>₹0</dd></div>
     </dl>
+    <form id="composer">
+      <textarea id="text" rows="1" maxlength="1000" enterkeyhint="send" autocomplete="off"></textarea>
+      <button id="send" aria-label="Talk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g class="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g><path class="arrow" d="M12 20V4.5M5.5 11 12 4.5l6.5 6.5"/><rect class="stop" x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+      </button>
+    </form>
   </div>
+
+  <input id="file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" multiple hidden>
+
+  <dialog id="notes" aria-labelledby="notes-title">
+    <div class="panel">
+      <h2 id="notes-title">Your notes</h2>
+      <ul id="notes-list"></ul>
+      <form id="paste-form" hidden>
+        <label for="paste-name">Title</label>
+        <input id="paste-name" maxlength="60" placeholder="Chapter 3, Physics">
+        <label for="paste-text">Text</label>
+        <textarea id="paste-text" rows="7" required></textarea>
+        <button class="primary">Save these notes</button>
+      </form>
+      <div class="actions">
+        <button class="quiet add-file">Add a file</button>
+        <button class="quiet paste">Paste text</button>
+        <form method="dialog"><button class="quiet">Close</button></form>
+      </div>
+      <p class="hint">Your notes stay on this device.</p>
+    </div>
+  </dialog>
 
   <dialog id="bench" aria-labelledby="bench-title">
     <div class="panel">
