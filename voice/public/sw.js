@@ -38,7 +38,8 @@ async function page(request) {
 
 async function file(event) {
   const { request } = event;
-  const saved = await caches.match(request, { ignoreSearch: true });
+  // Some servers send "Vary: Origin", which would otherwise hide files saved during install.
+  const saved = await caches.match(request, { ignoreSearch: true, ignoreVary: true });
   if (saved) return saved;
   const response = await fetch(request);
   if (response.status === 200 && new URL(request.url).pathname.startsWith('/assets/')) {
