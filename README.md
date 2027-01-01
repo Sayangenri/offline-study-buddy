@@ -7,6 +7,8 @@ it works with Wi-Fi off.
 
 ![The study buddy answering a question about the sample notes](docs/screenshot.jpg)
 
+There is also a **voice version that runs on an Android phone**, in the browser. See [`voice/`](voice/).
+
 **You need:** an Apple Silicon Mac, Xcode Command Line Tools (`xcode-select --install`), Python 3.12
 and about 6 GB of free disk space. Most of the 30 minutes is the computer compiling, not you typing.
 
@@ -107,8 +109,8 @@ sandbox-exec -f scripts/offline.sb streamlit run app.py
 
 ## What I'd add next
 
-- **Voice questions.** The SDK has speech-to-text in Python (`ra.stt.transcribe` with `whisper-base`), so a
-  student could ask out loud and stay offline.
+- **Voice questions about your notes.** The voice app answers general questions. Joining the two would let a
+  student ask about the PDF out loud.
 - **A Flutter mobile version.** RunAnywhere's Flutter SDK covers chat, embeddings and RAG too, so the
   same design could run on a phone.
 - **Follow-up questions about the PDF,** by rewriting each question using the chat so far before searching.

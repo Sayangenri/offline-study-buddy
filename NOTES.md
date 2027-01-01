@@ -1,6 +1,10 @@
-# Notes on the RunAnywhere docs and Python SDK
+# Notes on the RunAnywhere docs and SDKs
 
-Written while building this app against SDK 0.20.37 (commit `2415233`) on an Apple Silicon Mac.
+The Python SDK comes first, then the [Web SDK](#web-sdk).
+
+## Python SDK
+
+Written while building the study buddy against SDK 0.20.37 (commit `2415233`) on an Apple Silicon Mac.
 Items are ordered by how much they slowed the build down.
 
 ## 1. There is no `pip install runanywhere` yet
@@ -85,3 +89,53 @@ field), or document the current behaviour.
 - Streaming worked first time, and the events carry useful metrics.
 - Model downloads by short id, cached and resumable, meant no model handling code in this app.
 - Retrieval needed no extra vector database or embedding library.
+
+## Web SDK
+
+Written while building [`voice/`](voice/) against the npm packages at 0.20.27, in Chrome 159 on macOS.
+
+### 1. Speech does not load without a usable GPU
+
+With no WebGPU, or with `acceleration: 'cpu'`, loading a speech-to-text, text-to-speech or voice detection
+model fails:
+
+> `session_env.EnvCreatedWithGlobalThreadPools() was false`
+
+The speech sessions expect ONNX Runtime's global thread pool. `shared_ort()` in
+`runtimes/onnxrt/rac_runtime_onnxrt.cpp` creates it, but on the CPU path nothing calls that before Sherpa-ONNX
+starts. On the GPU path the WebGPU probe happens to call it. This matters most on budget phones, where a usable
+GPU is least certain.
+
+This app works around it by loading a 250-byte ONNX model first, which goes through `shared_ort()`.
+
+**Suggested fix:** create the shared environment in `ONNX.register()` on every path, and run the speech tests once
+with WebGPU disabled.
+
+### 2. On CPU, `llm.generateStream` does not stream
+
+Every text event arrives when generation ends. For a 13-token answer, the first text came after 1,272 ms of
+1,273 ms. The native call blocks the worker, so nothing can be delivered until it returns. With WebGPU it streams
+properly. A voice app on CPU therefore cannot start speaking early, so this one keeps CPU answers to one sentence.
+
+**Suggested fix:** send each token from inside the native callback, and mention the difference in the docs until then.
+
+### 3. `models.load` offers options it rejects
+
+`LoadOptions` has `contextLength` and `threads`, but passing `contextLength` throws "have no field on ModelLoadRequest".
+The error also suggests setting them on `register()`, where `LlamaCPP.register` has neither.
+
+**Suggested fix:** remove them from the web types until they work.
+
+### 4. Smaller things
+
+- In development mode, telemetry has no server to send to, so nothing leaves the device. It still retries and logs
+  dozens of warnings, which looks alarming in an app that promises privacy.
+- The README's Vite setup does not mention that the engine `.js` and `.wasm` files must also be copied next to the
+  bundle under their original names. The example's `vite.config.ts` does it.
+- There is no offline guide. Models are kept on the device, but the page and engines need a service worker before
+  the app opens in airplane mode. `voice/public/sw.js` is a short one.
+
+### What worked well
+
+- Hearing, thinking and speaking came from one SDK, with matching names for each step.
+- With a GPU, the whole loop ran in a browser tab with no native code.

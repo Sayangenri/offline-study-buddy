@@ -1,0 +1,20 @@
+{
+  "name": "offline-voice-buddy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@runanywhere/web": "0.20.27",
+    "@runanywhere/web-llamacpp": "0.20.27",
+    "@runanywhere/web-onnx": "0.20.27"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
