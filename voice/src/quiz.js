@@ -10,8 +10,8 @@ const element = (tag, className, text) => {
 
 export const sourceName = ({ note, page }) => (page ? `${note}, page ${page}` : note);
 
-/** `add` puts a node in the conversation. `onAnswer` is told whether each answer was right. */
-export function runQuiz(passages, { add, onAnswer }) {
+/** `add` puts a node in the conversation. `onAnswer` is told whether each answer was right, and `onFinish` runs at the score. */
+export function runQuiz(passages, { add, onAnswer, onFinish }) {
   const questions = makeQuiz(passages);
   if (!questions.length) {
     add(element('p', 'turn assistant', 'These notes are too short for a quiz. Add some more and try again.'));
@@ -25,10 +25,11 @@ export function runQuiz(passages, { add, onAnswer }) {
     const again = element('button', 'primary', 'Try another quiz');
     again.addEventListener('click', () => {
       again.remove();
-      runQuiz(passages, { add, onAnswer });
+      runQuiz(passages, { add, onAnswer, onFinish });
     });
     card.append(again);
     add(card);
+    onFinish();
   };
 
   const ask = (index) => {

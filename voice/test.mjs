@@ -41,4 +41,22 @@ for (const { text, answer, full, choices } of quiz) {
 }
 assert.ok(keyPoints(passages).every(({ text }) => pages.join(' ').includes(text)), 'key points are the notes\u2019 own words');
 assert.deepEqual([makeQuiz([]), keyPoints([]), cutPassages('x', [''])], [[], [], []]);
+
+// The totals: only known names and sensible numbers reach the database, and never from another website.
+const { GET, POST } = await import('./api/stats.js');
+const post = (body, headers = {}) => POST(new Request('http://x/api/stats', { method: 'POST', body: JSON.stringify(body), headers }));
+for (const name of ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']) delete process.env[name];
+assert.equal((await GET()).status, 503, 'no database connected');
+const store = {};
+globalThis.fetch = async (url, { body }) => Response.json(JSON.parse(body).map(([command, , ...rest]) => {
+  if (command === 'HMGET') return { result: rest.map((name) => store[name] ?? null) };
+  store[rest[0]] = String(Number(store[rest[0]] ?? 0) + rest[1]);
+  return { result: Number(store[rest[0]]) };
+}));
+Object.assign(process.env, { KV_REST_API_URL: 'http://db', KV_REST_API_TOKEN: 't' });
+for (const bad of [{}, null, [], { hacks: 1 }, { chat: -1 }, { chat: 1.5 }, { chat: '1' }, { chat: 201 }]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+assert.equal((await post({ chat: 1 }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+assert.equal((await post({ downloads: 1, chat: 3 })).status, 200);
+assert.equal((await post({ chat: 2 }, { 'sec-fetch-site': 'same-origin' })).status, 200);
+assert.deepEqual(await (await GET()).json(), { downloads: 1, installs: 0, voice: 0, chat: 5, study: 0, quizzes: 0 });
 console.log('ok');

@@ -16,7 +16,7 @@
       <h1>Offline Voice Buddy</h1>
       <p id="badge" data-state="wait">Starting…</p>
     </div>
-    <button id="bench-open" class="quiet">Speed test</button>
+    <button id="stats-open" class="quiet">Stats</button>
   </header>
 
   <main>
@@ -24,7 +24,7 @@
       <h2>An AI you can talk to with the internet off</h2>
       <p>It lives on this device. It needs the internet once, to download its models. After that it works in airplane mode.</p>
       <button id="download" class="primary">Download models (<span id="size"></span> MB)</button>
-      <p class="hint">Use Wi-Fi. Nothing you say leaves this device.</p>
+      <p class="hint">Use Wi-Fi. Nothing you say leaves this device. The app only sends anonymous counts, like “one more download”.</p>
     </section>
 
     <section id="progress" hidden>
@@ -119,6 +119,33 @@
         <form method="dialog"><button class="quiet">Close</button></form>
       </div>
       <p class="hint">Your notes stay on this device.</p>
+    </div>
+  </dialog>
+
+  <dialog id="stats" aria-labelledby="stats-title">
+    <div class="panel">
+      <h2 id="stats-title">Stats</h2>
+      <dl id="totals">
+        <div><dt>Downloads</dt><dd data-everyone="downloads">–</dd></div>
+        <div><dt>Questions</dt><dd data-everyone="questions">–</dd></div>
+      </dl>
+      <table>
+        <thead><tr><td></td><th scope="col">Everyone</th><th scope="col">You</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Voice questions</th><td data-everyone="voice">–</td><td data-mine="voice">0</td></tr>
+          <tr><th scope="row">Chat questions</th><td data-everyone="chat">–</td><td data-mine="chat">0</td></tr>
+          <tr><th scope="row">Study questions</th><td data-everyone="study">–</td><td data-mine="study">0</td></tr>
+          <tr><th scope="row">Quizzes finished</th><td data-everyone="quizzes">–</td><td data-mine="quizzes">0</td></tr>
+          <tr><th scope="row">Installed as an app</th><td data-everyone="installs">–</td><td data-mine="installs">0</td></tr>
+        </tbody>
+      </table>
+      <p id="stats-note" role="status"></p>
+      <label class="check"><input id="stats-share" type="checkbox"> Add my counts to everyone’s</label>
+      <p class="hint">Only these numbers are sent. Your questions, answers and notes never leave this device.</p>
+      <div class="actions">
+        <button id="bench-open" class="quiet">Speed test</button>
+        <form method="dialog"><button class="quiet">Close</button></form>
+      </div>
     </div>
   </dialog>
 

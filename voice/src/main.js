@@ -4,6 +4,7 @@ import { addNote, allNotes, allPassages, openLibrary, readFile, removeNote } fro
 import { flyPlane, revealWords } from './motion.js';
 import { keyPoints, keyTerms, search } from './notes.js';
 import { runQuiz, sourceName } from './quiz.js';
+import { count, countDownload, everyone, mine, send, setSharing, sharing, waiting } from './stats.js';
 import { createString } from './string.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,6 +112,7 @@ function showNumbers({ firstWordMs, tokens, tokensPerSecond }) {
 async function reply(question, startedAt, controller, spoken = false) {
   const kind = tab;
   const thread = kind === 'study' ? $('study-chat') : $('chat');
+  count(kind);
   addTurn(thread, 'user', question);
   const more = {};
   if (kind === 'study') {
@@ -366,6 +368,7 @@ $('paste-form').addEventListener('submit', async (event) => {
 $('quiz').addEventListener('click', () => runQuiz(allPassages(), {
   add: (node) => addToThread($('study-chat'), node),
   onAnswer: (right) => string.pluck(0.5, right ? 1.4 : 0.3),
+  onFinish: () => count('quizzes'),
 }));
 $('points').addEventListener('click', () => {
   const points = keyPoints(allPassages());
@@ -388,7 +391,10 @@ addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   offerInstall(event);
 });
-addEventListener('appinstalled', () => offerInstall(null));
+addEventListener('appinstalled', () => {
+  offerInstall(null);
+  count('installs');
+});
 for (const button of document.querySelectorAll('.install')) {
   button.addEventListener('click', async () => {
     const prompt = installPrompt;
@@ -397,11 +403,45 @@ for (const button of document.querySelectorAll('.install')) {
   });
 }
 
+// ---------- Stats ----------
+
+function fillStats(kind, counts) {
+  const all = { ...counts, questions: (counts.voice ?? 0) + (counts.chat ?? 0) + (counts.study ?? 0) };
+  for (const cell of document.querySelectorAll(`[data-${kind}]`)) cell.textContent = (all[cell.dataset[kind]] ?? 0).toLocaleString();
+}
+
+async function showStats() {
+  fillStats('mine', mine());
+  $('stats-share').checked = sharing();
+  $('stats-note').textContent = 'Getting everyone’s totals…';
+  await send();
+  const { totals, fresh } = await everyone();
+  if (totals) fillStats('everyone', totals);
+  const held = waiting();
+  let note = '';
+  if (!fresh) {
+    const reason = navigator.onLine ? 'Everyone’s totals aren’t available right now.' : 'You’re offline.';
+    note = totals ? `${reason} These totals are from the last time they loaded.` : reason;
+    if (held) note += ` ${held === 1 ? '1 count' : `${held} counts`} from this device will be added later.`;
+  }
+  $('stats-note').textContent = note;
+}
+$('stats-open').addEventListener('click', () => {
+  $('stats').showModal();
+  showStats();
+});
+$('stats-share').addEventListener('change', () => setSharing($('stats-share').checked));
+addEventListener('online', send);
+send();
+
 // ---------- Speed and battery test ----------
 
 $('bench-start').textContent = `Start ${minutes}-minute test`;
-$('bench-open').addEventListener('click', () => $('bench').showModal());
-for (const dialog of [$('bench'), $('notes')]) {
+$('bench-open').addEventListener('click', () => {
+  $('stats').close();
+  $('bench').showModal();
+});
+for (const dialog of [$('bench'), $('notes'), $('stats')]) {
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close(); // a click outside the panel
   });
@@ -460,6 +500,7 @@ async function prepare() {
   openTab(wanted ?? 'voice');
   string.pluck(0.3, 1.4);
   ready = true;
+  countDownload();
   updateBadge();
   if (!navigator.onLine) flyPlane($('plane'), string);
   const info = engineInfo();

@@ -47,7 +47,7 @@ body {
   font: 18px/1.5 var(--reading);
 }
 h1, h2, p { margin: 0; }
-h1, h2, #percent, .score { font-family: var(--heading); }
+h1, h2, #percent, .score, #totals dd { font-family: var(--heading); }
 blockquote, figure details, .card .question { font-family: var(--notes); }
 h2 { font-size: clamp(34px, 7vw, 60px); line-height: 1.05; letter-spacing: -0.01em; font-weight: 700; text-wrap: balance; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -66,7 +66,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 h1 { font-size: 21px; line-height: 1.2; font-weight: 700; }
 #badge { color: var(--soft); font-size: 16px; line-height: 1.35; }
 #badge[data-state='ready'] { color: var(--string); }
-#bench-open { flex: none; min-height: 44px; padding: 6px 16px; font-size: 16px; }
+#stats-open { flex: none; min-height: 44px; padding: 6px 16px; font-size: 16px; }
 
 main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
 #setup, #progress { align-self: center; width: min(100%, 760px); max-height: 100%; margin: 0 auto; padding: 12px 20px; overflow-y: auto; }
@@ -175,7 +175,8 @@ body:is([data-tab='chat'], [data-tab='study']) {
 #numbers dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* The controls keep their place before they are needed, so the string never jumps. */
-body:not([data-screen='talk']) :is(#mic, #status, #numbers, #bench-open) { visibility: hidden; }
+body:not([data-screen='talk']) :is(#mic, #status, #numbers) { visibility: hidden; }
+body:not([data-screen='talk']) #bench-open { display: none; }
 body:not([data-screen='talk']) #mic { transform: scale(0); }
 
 dialog { width: min(100% - 32px, 560px); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 20px; background: var(--ink); color: var(--dark); color-scheme: light; }
@@ -188,6 +189,18 @@ dialog :focus-visible { outline-color: var(--field); }
 .panel .quiet { border-color: #a9b8ad; }
 .panel .quiet:hover:enabled { background: #e3e6d6; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
+#totals div { display: flex; flex-direction: column-reverse; }
+#totals dt { color: #4b6155; font-size: 16px; }
+#totals dd { margin: 0; font-size: clamp(36px, 11vw, 52px); line-height: 1.05; font-weight: 700; }
+#stats table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#stats :is(th, td) { padding: 9px 0 9px 12px; text-align: right; font-weight: 400; }
+#stats :is(th, td):first-child { padding-left: 0; text-align: left; }
+#stats thead { color: #4b6155; font-size: 16px; }
+#stats tbody tr { border-top: 1px solid #cdd5c6; }
+#stats-note:empty { display: none; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--field); }
 #notes-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 #notes-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
 #notes-list span { min-width: 0; }
