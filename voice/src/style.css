@@ -1,7 +1,20 @@
+/* Three voices: headings, the app and the AI, and the student's own notes. */
 @font-face {
-  font-family: 'Familjen Grotesk';
-  src: url('./fonts/familjen-grotesk-latin-wght-normal.woff2') format('woff2');
-  font-weight: 400 700;
+  font-family: 'Gabarito';
+  src: url('./fonts/gabarito-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('./fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('./fonts/literata-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 900;
   font-display: swap;
 }
 :root {
@@ -15,6 +28,9 @@
   --dark: #14261c;
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --heading: 'Gabarito', system-ui, sans-serif;
+  --reading: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --notes: 'Literata', Georgia, serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -28,10 +44,12 @@ body {
   overflow: hidden;
   background: var(--field);
   color: var(--ink);
-  font: 18px/1.5 'Familjen Grotesk', system-ui, sans-serif;
+  font: 18px/1.5 var(--reading);
 }
 h1, h2, p { margin: 0; }
-h2 { font-size: clamp(34px, 7vw, 60px); line-height: 1.05; letter-spacing: -0.025em; font-weight: 600; text-wrap: balance; }
+h1, h2, #percent, .score { font-family: var(--heading); }
+blockquote, figure details, .card .question { font-family: var(--notes); }
+h2 { font-size: clamp(34px, 7vw, 60px); line-height: 1.05; letter-spacing: -0.01em; font-weight: 700; text-wrap: balance; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: 0.5; cursor: default; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -45,7 +63,7 @@ a { color: inherit; }
 .primary:active:enabled, .quiet:active:enabled { transform: scale(0.96); }
 
 header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: calc(14px + env(safe-area-inset-top)) clamp(20px, 4vw, 48px) 14px; }
-h1 { font-size: 20px; line-height: 1.2; font-weight: 600; }
+h1 { font-size: 21px; line-height: 1.2; font-weight: 700; }
 #badge { color: var(--soft); font-size: 16px; line-height: 1.35; }
 #badge[data-state='ready'] { color: var(--string); }
 #bench-open { flex: none; min-height: 44px; padding: 6px 16px; font-size: 16px; }
@@ -58,7 +76,7 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
 #setup > :nth-child(2), .empty > :nth-child(2) { animation-delay: 80ms; }
 #setup > :nth-child(3), .empty > :nth-child(3) { animation-delay: 160ms; }
 #setup > :nth-child(4) { animation-delay: 240ms; }
-#percent { font-size: clamp(96px, 26vw, 200px); line-height: 0.95; font-weight: 600; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--string); }
+#percent { font-size: clamp(96px, 26vw, 200px); line-height: 0.95; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--string); }
 #percent:empty { display: none; }
 #progress-label { font-size: 22px; text-wrap: balance; }
 #error { grid-row: 2; justify-self: center; width: min(100% - 40px, 720px); margin-bottom: 8px; padding: 12px 16px; border-radius: 12px; background: var(--coral); color: var(--dark); animation: rise 300ms var(--out); overflow-wrap: anywhere; }
@@ -94,7 +112,7 @@ main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
 .turn.explained::before { content: 'AI explanation, may be wrong'; display: block; color: var(--soft); font-size: 16px; }
 .thread > figure { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--dark); animation: arrive 420ms var(--out); overflow-wrap: anywhere; }
 figure details { margin-top: 4px; }
-summary { padding: 8px 0; color: #4b6155; font-size: 16px; cursor: pointer; }
+summary { padding: 8px 0; font-family: var(--reading); color: #4b6155; font-size: 16px; cursor: pointer; }
 summary:focus-visible { outline-color: var(--field); }
 figcaption { color: #4b6155; font-size: 16px; }
 blockquote { margin: 2px 0 0; font-size: 20px; line-height: 1.4; }
@@ -109,7 +127,7 @@ blockquote { margin: 2px 0 0; font-size: 20px; line-height: 1.4; }
 .card .choice:disabled:not([data-result]) { color: #5b6b61; }
 .card .choices [data-result='right'] { background: #23703f; color: #fff; animation: pop 420ms var(--spring); }
 .card .choices [data-result='wrong'] { background: var(--coral); animation: shake 380ms; }
-.score { font-size: 32px; line-height: 1.1; font-weight: 600; }
+.score { font-size: 32px; line-height: 1.1; font-weight: 700; }
 .word { display: inline-block; animation: word 380ms var(--out) backwards; }
 
 .dock { display: grid; justify-items: center; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
