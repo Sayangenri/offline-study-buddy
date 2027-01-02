@@ -105,6 +105,13 @@ function style(kind) {
 }
 const MAX_HISTORY = 4; // messages: keeps prompts short, which keeps slow phones quick
 
+/** Called after each SDK call with { name, ms, detail }, so the screen can show what is running. */
+let report = () => {};
+export function onCall(listener) {
+  report = listener;
+}
+const seconds = (samples, sampleRate) => `${(samples.length / sampleRate).toFixed(1)} s`;
+
 const playback = new AudioPlayback();
 const NEEDED = [WARMUP, ...MODELS];
 
@@ -230,8 +237,85 @@ export async function listen(onLevel) {
   };
 }
 
+const PAUSE_MS = 600;
+const LIVE_EVERY_MS = 500;
+const THINKING_MS = 4_500; // people stop to think when they explain something
+const MAX_EXPLAIN_MS = 90_000;
+const MAX_PIECE_S = 12;
+
+/**
+ * Listen to a longer explanation and write it down while the person is still talking.
+ * `onText` gets everything heard so far. Resolves with the whole text.
+ */
+export async function listenLive({ onLevel, onText }) {
+  const capture = new AudioCapture({ sampleRate: 16_000 });
+  const started = performance.now();
+  let chunks = []; // the sentence being said now
+  let size = 0;
+  let done = '';
+  let quietest = Infinity;
+  let lastVoice = 0;
+  let inPiece = false;
+  let stopped = false;
+
+  await capture.start((chunk) => {
+    const rms = Math.sqrt(chunk.reduce((sum, x) => sum + x * x, 0) / chunk.length);
+    if (rms > 0) quietest = Math.min(quietest, rms);
+    onLevel(Math.min(1, rms * 8));
+    chunks.push(chunk.slice());
+    size += chunk.length;
+    if (rms > Math.max(0.01, Math.min(quietest * 3, 0.05))) {
+      lastVoice = performance.now();
+      inPiece = true;
+    } else if (!inPiece) {
+      // Keep only a moment of the silence before a sentence.
+      while (size - chunks[0].length > capture.actualSampleRate * 0.3) size -= chunks.shift().length;
+    }
+  });
+
+  const write = async () => {
+    const samples = new Float32Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+      samples.set(chunk, at);
+      at += chunk.length;
+    }
+    return transcribe(samples, capture.actualSampleRate);
+  };
+
+  const text = (async () => {
+    try {
+      for (;;) {
+        await new Promise((resolve) => { setTimeout(resolve, LIVE_EVERY_MS); });
+        const now = performance.now();
+        const over = stopped || now - started > MAX_EXPLAIN_MS
+          || (lastVoice ? now - lastVoice > THINKING_MS : now - started > NO_SPEECH_MS * 2);
+        if (inPiece) {
+          const ended = over || now - lastVoice > PAUSE_MS || size > MAX_PIECE_S * capture.actualSampleRate;
+          const count = chunks.length;
+          const words = await write();
+          const sofar = `${done} ${words}`.trim();
+          onText(sofar);
+          if (ended) {
+            done = sofar;
+            // What was said while this piece was being written belongs to the next one.
+            size -= chunks.splice(0, count).reduce((sum, chunk) => sum + chunk.length, 0);
+            inPiece = lastVoice > now;
+          }
+        }
+        if (over) return done;
+      }
+    } finally {
+      capture.stop();
+    }
+  })();
+  return { stop: () => { stopped = true; }, text };
+}
+
 export async function transcribe(samples, sampleRate) {
+  const from = performance.now();
   const result = await RunAnywhere.stt.transcribe(RunAnywhere.AudioInput.float32(samples, sampleRate));
+  report({ name: 'stt.transcribe', ms: performance.now() - from, detail: `${seconds(samples, sampleRate)} of your voice` });
   const text = result.text.trim(); // this model writes in lower case
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -269,9 +353,12 @@ const readable = (text) => text.replace(/[*_#`]/g, '').replace(/[^\S\n]+/g, ' ')
 const speakable = (text) => readable(text).replace(/\s+/g, ' ');
 
 export async function synthesize(text) {
+  const from = performance.now();
   const audio = await RunAnywhere.tts.synthesize(text, { format: 'pcm' });
   const bytes = audio.data.slice(); // copy: the samples must start on a 4-byte boundary
-  return { samples: new Float32Array(bytes.buffer, 0, bytes.byteLength >> 2), sampleRate: audio.sampleRate };
+  const clip = { samples: new Float32Array(bytes.buffer, 0, bytes.byteLength >> 2), sampleRate: audio.sampleRate };
+  report({ name: 'tts.synthesize', ms: performance.now() - from, detail: `${seconds(clip.samples, clip.sampleRate)} of speech` });
+  return clip;
 }
 
 /**
@@ -329,6 +416,7 @@ export async function answer(question, history, {
       pending = text;
       onText(text);
     }
+    const from = performance.now();
     const stream = ready ? [] : RunAnywhere.llm.generateStream(messages, {
       model: LLM_ID, maxOutputTokens: maxTokens, temperature: 0.2, repetitionPenalty: 1.05,
     });
@@ -343,6 +431,7 @@ export async function answer(question, history, {
         onText(readable(text));
       } else if (event.type === 'completed') {
         result = event.result;
+        report({ name: 'llm.generateStream', ms: performance.now() - from, detail: `${result.outputTokens} tokens` });
       } else if (event.type === 'failed') {
         throw new Error(event.error?.message ?? 'The model stopped early.');
       }

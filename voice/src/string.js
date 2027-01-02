@@ -2,7 +2,6 @@
 // carries a pulse while the model thinks, and vibrates with the app's own voice.
 // It stops drawing when it is still, so an idle page costs no battery.
 
-const COLORS = { rest: [255, 200, 61], listening: [255, 138, 112] };
 const HARMONICS = 10;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -17,10 +16,17 @@ export function createString(canvas) {
   let shownFill = 1;
   let level = 0;
   let pulse = 0;
-  let color = [...COLORS.rest];
+  let goal = readColor('--string');
+  let color = [...goal];
   let clock = 0;
   let last = 0;
   let frame = 0;
+
+  /** The colours live in the style sheet, and change with the tab and the theme. */
+  function readColor(name) {
+    const hex = getComputedStyle(canvas).getPropertyValue(name).trim();
+    return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  }
 
   const near = (from, to, dt, seconds) => from + (to - from) * (1 - Math.exp(-dt / seconds));
 
@@ -68,7 +74,6 @@ export function createString(canvas) {
     level = near(level, target, dt, target > level ? 0.03 : 0.14);
     pulse = near(pulse, mode === 'thinking' ? 1 : 0, dt, 0.15);
     shownFill = near(shownFill, filled, dt, 0.2);
-    const goal = COLORS[mode] ?? COLORS.rest;
     color = color.map((channel, i) => near(channel, goal[i], dt, 0.1));
     let ringing = 0;
     for (let k = 0; k < HARMONICS; k += 1) {
@@ -102,6 +107,7 @@ export function createString(canvas) {
   }
 
   function wake() {
+    goal = readColor(mode === 'listening' ? '--listen' : '--string');
     if (frame || !width) return;
     last = performance.now();
     frame = requestAnimationFrame(draw);
@@ -127,6 +133,8 @@ export function createString(canvas) {
     }
     wake();
   }
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', wake);
 
   let lastSide = 0;
   canvas.addEventListener('pointermove', (event) => {

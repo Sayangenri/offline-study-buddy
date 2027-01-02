@@ -1,6 +1,7 @@
 // node test.mjs: checks the plain text logic: live-fact rule, sentence cutting, note search and quizzes.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { isCovered, pickTopics, wordsSaid } from './src/recall.js';
 import { cutPassages, keyPoints, makeQuiz, search } from './src/notes.js';
 
 const source = fs.readFileSync(new URL('./src/assistant.js', import.meta.url), 'utf8');
@@ -59,4 +60,13 @@ assert.equal((await post({ chat: 1 }, { 'sec-fetch-site': 'cross-site' })).statu
 assert.equal((await post({ downloads: 1, chat: 3 })).status, 200);
 assert.equal((await post({ chat: 2 }, { 'sec-fetch-site': 'same-origin' })).status, 200);
 assert.deepEqual(await (await GET()).json(), { downloads: 1, installs: 0, voice: 0, chat: 5, study: 0, quizzes: 0 });
+const topics = pickTopics(passages);
+assert.ok(topics.length >= 2 && topics.every(({ name, points }) => name && points.length >= 2));
+for (const { points } of topics) for (const point of points) {
+  assert.ok(isCovered(point, wordsSaid(point.text, point.words)), 'saying the whole line covers it');
+  assert.ok(!isCovered(point, wordsSaid('I really do not remember anything about this topic', point.words)));
+}
+assert.deepEqual([...wordsSaid('the photo system and the enzime', ['photosystem', 'enzyme', 'oxygen'])], ['photosystem', 'enzyme']);
+assert.deepEqual([...wordsSaid('the cat sat on a mat', ['chloroplasts', 'water', 'map'])], []);
+
 console.log('ok');

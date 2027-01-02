@@ -1,11 +1,15 @@
-import { DOWNLOAD_BYTES, answer, engineInfo, listen, loadModels, startEngines, transcribe, voiceLevel } from './assistant.js';
+import {
+  DOWNLOAD_BYTES, answer, engineInfo, listen, listenLive, loadModels, onCall, startEngines, synthesize, transcribe, voiceLevel,
+} from './assistant.js';
 import { runBenchmark } from './benchmark.js';
 import { addNote, allNotes, allPassages, openLibrary, readFile, removeNote } from './library.js';
 import { flyPlane, revealWords } from './motion.js';
 import { keyPoints, keyTerms, search } from './notes.js';
 import { runQuiz, sourceName } from './quiz.js';
+import { wordsSaid } from './recall.js';
 import { count, countDownload, everyone, send, setSharing, sharing, waiting } from './stats.js';
 import { createString } from './string.js';
+import { teachBack } from './teach.js';
 
 const $ = (id) => document.getElementById(id);
 const SAMPLES = ['Why is the sky blue?', 'What is the capital of Japan?', 'Give me one tip to sleep better.'];
@@ -32,6 +36,7 @@ const history = []; // voice and chat are one conversation
 let lastStudyQuestion = '';
 let ready = false;
 let micLevel = 0;
+let running = Promise.resolve(); // settles when the turn in progress has ended
 let current = null; // { stop, cancel } while listening, thinking or speaking
 
 // ---------- Small screen helpers ----------
@@ -42,12 +47,19 @@ function show(screen) {
   $('setup').hidden = screen !== 'setup';
   $('progress').hidden = screen !== 'progress';
   $('talk').hidden = screen !== 'talk';
+  paintBrowserBar();
 }
+
+/** The phone's own bar takes the colour of the page. */
+function paintBrowserBar() {
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--ground').trim();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBrowserBar);
 
 function updateBadge() {
   const offline = !navigator.onLine;
   $('badge').dataset.state = ready ? 'ready' : 'wait';
-  if (ready) $('badge').textContent = offline ? 'Running offline: network is off' : 'Running on this device';
+  if (ready) $('badge').textContent = offline ? 'Working with no internet' : 'Running on this device';
   else $('badge').textContent = offline ? 'No internet' : 'Setting up';
 }
 
@@ -70,7 +82,7 @@ function setMode(mode, status = TABS[tab].idle) {
   else string.setMode(mode === 'thinking' ? mode : 'rest');
   $('bench-start').textContent = mode === 'testing' ? 'Stop test' : `Start ${minutes}-minute test`;
   $('bench-start').disabled = Boolean(mode) && mode !== 'testing';
-  for (const button of document.querySelectorAll('#samples button, #study-samples button')) button.disabled = Boolean(mode);
+  for (const button of document.querySelectorAll('#samples button, #study-samples button, #teach')) button.disabled = Boolean(mode);
 }
 
 /** One button next to the text box: talk when it is empty, send when it isn't, stop while busy. */
@@ -84,7 +96,8 @@ function updateSend() {
 
 /** Keep the newest words in view. */
 function followChat(thread) {
-  thread.scrollTop = thread.scrollHeight;
+  const started = thread.querySelector('.turn, .card, figure');
+  thread.scrollTop = started ? thread.scrollHeight : 0;
 }
 
 function addToThread(thread, node) {
@@ -151,25 +164,38 @@ async function reply(question, startedAt, controller, spoken = false) {
   showNumbers(result);
 }
 
+function highlight(text) {
+  const mark = document.createElement('mark');
+  mark.textContent = text;
+  return mark;
+}
+
 function noteQuote({ text, passage }, lead) {
   const figure = document.createElement('figure');
   const quote = document.createElement('blockquote');
   const caption = document.createElement('figcaption');
-  quote.textContent = text;
+  if (lead) quote.append(highlight(text));
+  else quote.textContent = text;
   caption.textContent = lead ? `${lead} (${sourceName(passage)})` : sourceName(passage);
   figure.append(caption, quote);
   if (lead && passage.text !== text) {
     const more = document.createElement('details');
     const label = document.createElement('summary');
     label.textContent = 'Show the lines around it';
-    more.append(label, passage.text);
+    const [before, after] = passage.text.split(text);
+    more.append(label, ...(after === undefined ? [passage.text] : [before, highlight(text), after]));
     figure.append(more);
   }
   return figure;
 }
 
 /** Run one turn and always hand the microphone button back. */
-async function turn(work) {
+function turn(work) {
+  running = takeTurn(work);
+  return running;
+}
+
+async function takeTurn(work) {
   const controller = new AbortController();
   current = { stop: () => controller.abort(), cancel: () => controller.abort() };
   showError('');
@@ -262,6 +288,7 @@ function openTab(name) {
   if (name !== tab) current?.cancel();
   tab = name;
   document.body.dataset.tab = name;
+  paintBrowserBar();
   for (const button of $('tabs').children) {
     if (button.dataset.tab === name) button.setAttribute('aria-current', 'true');
     else button.removeAttribute('aria-current');
@@ -275,7 +302,7 @@ function openTab(name) {
   localStorage.setItem('tab', name);
 }
 $('tabs').addEventListener('click', (event) => {
-  const name = event.target.dataset.tab;
+  const name = event.target.closest('button')?.dataset.tab;
   if (!name || name === tab) return;
   openTab(name);
   string.pluck({ voice: 0.17, chat: 0.5, study: 0.83 }[name], 0.8);
@@ -286,7 +313,7 @@ $('tabs').addEventListener('click', (event) => {
 function showNotes() {
   const notes = allNotes();
   $('study-bar').hidden = !notes.length;
-  $('notes-open').textContent = `Notes (${notes.length})`;
+  $('notes-count').textContent = `Notes (${notes.length})`;
   const started = $('study-chat').querySelector('.turn, .card, figure');
   $('study-start').hidden = Boolean(notes.length || started);
   $('study-empty').hidden = Boolean(!notes.length || started);
@@ -338,6 +365,14 @@ $('file').addEventListener('change', async () => {
   $('file').value = '';
   if (files.length) await addFiles(files);
 });
+// On a laptop, a file can be dropped anywhere on the page.
+addEventListener('dragover', (event) => event.preventDefault());
+addEventListener('drop', (event) => {
+  event.preventDefault();
+  if (!ready || !event.dataTransfer.files.length) return;
+  openTab('study');
+  addFiles([...event.dataTransfer.files]);
+});
 $('sample-notes').addEventListener('click', async () => {
   const name = 'photosynthesis-notes.pdf';
   const response = await fetch(`/sample/${name}`);
@@ -370,6 +405,88 @@ $('quiz').addEventListener('click', () => runQuiz(allPassages(), {
   onAnswer: (right) => string.pluck(0.5, right ? 1.4 : 0.3),
   onFinish: () => count('quizzes'),
 }));
+
+/** Speak a ready-made line, moving the string with the voice. */
+const sayLine = (signal) => (text) => answer(text, [], {
+  startedAt: performance.now(), signal, fixed: text, onText() {}, onSpeaking: () => setMode('speaking', 'Speaking. Tap to stop'),
+});
+
+$('teach').addEventListener('click', () => {
+  if (current) return;
+  let controller;
+  // A new step cuts off whatever the app is still saying about the last one.
+  const next = async (work) => {
+    current?.cancel();
+    await running;
+    return turn(work);
+  };
+  teachBack(allPassages(), {
+    add: (node) => addToThread($('study-chat'), node),
+    follow: () => followChat($('study-chat')),
+    turn: (work) => next(async (own) => {
+      controller = own;
+      document.body.dataset.teach = '';
+      try {
+        setMode('thinking', 'Getting the topic ready…');
+        await work(own.signal);
+      } finally {
+        delete document.body.dataset.teach;
+      }
+    }),
+    say: (text) => sayLine(controller.signal)(text),
+    hear: async (onText) => {
+      setMode('listening', 'Starting the microphone…');
+      const { signal } = controller;
+      const session = await listenLive({ onLevel: (level) => { micLevel = level; }, onText });
+      if (signal.aborted) session.stop();
+      current = { stop: session.stop, cancel: () => { controller.abort(); session.stop(); } };
+      setMode('listening', 'Listening. Tap when you’re done');
+      const text = await session.text;
+      current = { stop: () => controller.abort(), cancel: () => controller.abort() };
+      setMode('thinking', 'Marking…');
+      return text;
+    },
+    // The app reads the line to itself. Words it can't hear in its own clear voice don't count against the student.
+    check: async (point) => {
+      const clip = await synthesize(point.text);
+      const said = wordsSaid(await transcribe(clip.samples, clip.sampleRate), point.words);
+      return point.words.filter((word) => said.has(word));
+    },
+    onPoint: () => string.pluck(0.5, 1.2),
+  });
+});
+
+// ---------- What the SDK is doing ----------
+
+const calls = [];
+onCall((call) => {
+  if (!ready) return;
+  calls.unshift(call);
+  calls.length = Math.min(calls.length, 12);
+  $('sdk').hidden = false;
+  $('sdk').textContent = `${call.name} · ${Math.round(call.ms)} ms · on this device`;
+  if ($('calls').open) listCalls();
+});
+
+function listCalls() {
+  $('calls-list').replaceChildren(...calls.map(({ name, ms, detail }) => {
+    const row = document.createElement('tr');
+    const what = document.createElement('th');
+    const time = document.createElement('td');
+    const note = document.createElement('small');
+    what.scope = 'row';
+    note.textContent = detail;
+    what.append(name, note);
+    time.textContent = `${Math.round(ms)} ms`;
+    row.append(what, time);
+    return row;
+  }));
+}
+$('sdk').addEventListener('click', () => {
+  listCalls();
+  $('calls').showModal();
+});
+
 $('points').addEventListener('click', () => {
   const points = keyPoints(allPassages());
   const heading = addTurn($('study-chat'), 'assistant', points.length ? 'Key points, in your notes’ own words:' : 'These notes are too short to pick key points from.');
@@ -453,7 +570,7 @@ $('bench-open').addEventListener('click', () => {
   $('stats').close();
   $('bench').showModal();
 });
-for (const dialog of [$('bench'), $('notes'), $('stats')]) {
+for (const dialog of [$('bench'), $('notes'), $('stats'), $('calls')]) {
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close(); // a click outside the panel
   });
@@ -516,7 +633,7 @@ async function prepare() {
   updateBadge();
   if (!navigator.onLine) flyPlane($('plane'), string);
   const info = engineInfo();
-  $('engine').textContent = `SDK ${info.sdk}. Language model on ${info.llm === 'webgpu' ? 'GPU' : 'CPU'}, speech on ${info.speech === 'webgpu' ? 'GPU' : 'CPU'}.`;
+  $('calls-engine').textContent = $('engine').textContent = `SDK ${info.sdk}. Language model on ${info.llm === 'webgpu' ? 'GPU' : 'CPU'}, speech on ${info.speech === 'webgpu' ? 'GPU' : 'CPU'}.`;
 }
 
 /** The service worker must be in charge before the engines load, so it can save them for offline use. */

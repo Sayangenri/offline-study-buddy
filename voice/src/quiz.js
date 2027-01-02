@@ -1,12 +1,24 @@
 // Shows a quiz inside the conversation, one question at a time.
 import { makeQuiz } from './notes.js';
 
-const element = (tag, className, text) => {
+export const element = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
 };
+
+/** One segment per question, coloured as they are answered. */
+export function progressBar(size, results, now) {
+  const bar = element('div', 'steps');
+  bar.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < size; i += 1) {
+    const step = element('i');
+    step.dataset.result = results[i] ?? (i === now ? 'now' : '');
+    bar.append(step);
+  }
+  return bar;
+}
 
 export const sourceName = ({ note, page }) => (page ? `${note}, page ${page}` : note);
 
@@ -17,11 +29,14 @@ export function runQuiz(passages, { add, onAnswer, onFinish }) {
     add(element('p', 'turn assistant', 'These notes are too short for a quiz. Add some more and try again.'));
     return;
   }
-  let right = 0;
+  const results = []; // right or wrong, in order
+  const right = () => results.filter((result) => result === 'right').length;
+
+  const progress = (now) => progressBar(questions.length, results, now);
 
   const finish = () => {
     const card = element('div', 'card');
-    card.append(element('p', 'score', `${right} of ${questions.length} right`));
+    card.append(progress(), element('p', 'score', `${right()} of ${questions.length} right`));
     const again = element('button', 'primary', 'Try another quiz');
     again.addEventListener('click', () => {
       again.remove();
@@ -36,7 +51,10 @@ export function runQuiz(passages, { add, onAnswer, onFinish }) {
     const question = questions[index];
     const card = element('div', 'card');
     const choices = element('div', 'choices');
+    choices.toggleAttribute('data-short', question.choices.every((choice) => choice.length <= 14));
+    const steps = progress(index);
     card.append(
+      steps,
       element('p', 'hint', `Question ${index + 1} of ${questions.length}. Fill in the blank:`),
       element('p', 'question', question.text),
       choices,
@@ -45,7 +63,8 @@ export function runQuiz(passages, { add, onAnswer, onFinish }) {
       const button = element('button', 'choice', choice);
       button.addEventListener('click', () => {
         const correct = choice === question.answer;
-        if (correct) right += 1;
+        results[index] = correct ? 'right' : 'wrong';
+        steps.children[index].dataset.result = results[index];
         for (const other of choices.children) {
           other.disabled = true;
           if (other.textContent === question.answer) other.dataset.result = 'right';

@@ -5,26 +5,43 @@
   <title>Offline Voice Buddy</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="A voice, chat and study assistant that runs entirely on your own device. Works in airplane mode.">
-  <meta name="theme-color" content="#173d2b">
+  <meta name="theme-color" content="#2438d8">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-screen="progress">
   <header>
-    <div>
-      <h1>Offline Voice Buddy</h1>
-      <p id="badge" data-state="wait">Starting…</p>
+    <div class="brand">
+      <img src="/icon.svg" width="40" height="40" alt="">
+      <div>
+        <h1>Offline Voice Buddy</h1>
+        <p id="badge" data-state="wait">Starting…</p>
+      </div>
     </div>
-    <button id="stats-open" class="quiet">Stats</button>
+    <button id="stats-open"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Stats</button>
   </header>
+
+  <nav id="tabs" aria-label="Modes">
+    <button data-tab="voice"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Voice</button>
+    <button data-tab="chat"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Chat</button>
+    <button data-tab="study"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13c-3.5 0-6.5.5-8.5 2zM12 6.500v13"/></svg>Study</button>
+  </nav>
 
   <main>
     <section id="setup" hidden>
-      <h2>An AI you can talk to with the internet off</h2>
-      <p>It lives on this device. It needs the internet once, to download its models. After that it works in airplane mode.</p>
-      <button id="download" class="primary">Download models (<span id="size"></span> MB)</button>
+      <div class="fan" aria-hidden="true">
+        <div class="sheet"><small>Biology notes, page 1</small><p>Plants take in carbon dioxide. <mark>The oxygen they release comes from water.</mark></p></div>
+        <div class="sheet"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sheet"><small>Question 2 of 5</small><p>Plants need _____ to make sugar.</p><span>sound</span><span class="right">light</span></div>
+      </div>
+      <div class="pitch">
+      <h2>Study with AI, even with no internet</h2>
+      <p>Talk to it, chat with it, or ask it about your own notes. Download it once, and it works in airplane mode.</p>
+      <button id="download" class="primary">Download once (<span id="size"></span> MB)</button>
       <p class="hint">Use Wi-Fi. Nothing you say leaves this device. The app only sends anonymous counts, like “one more download”.</p>
+      </div>
     </section>
 
     <section id="progress" hidden>
@@ -34,12 +51,6 @@
     </section>
 
     <section id="talk" hidden>
-      <nav id="tabs" aria-label="Modes">
-        <button data-tab="voice">Voice</button>
-        <button data-tab="chat">Chat</button>
-        <button data-tab="study">Study</button>
-      </nav>
-
       <div id="chat" class="thread" aria-live="polite" tabindex="0" aria-label="Conversation">
         <div id="empty" class="empty">
           <h2 id="empty-title">Ask me something out loud</h2>
@@ -51,14 +62,16 @@
 
       <div id="study" hidden>
         <div id="study-bar">
-          <button id="notes-open" class="quiet"></button>
-          <button id="quiz" class="quiet">Quiz me</button>
-          <button id="points" class="quiet">Key points</button>
+          <h2>What shall we revise?</h2>
+          <button id="teach"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><b>Teach it back</b><small>Explain a topic out loud and watch your notes fill in</small></button>
+          <button id="quiz"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5 6 8.5 9.5 4.500M4 16.500l2 2 3.5-4M13 7h7M13 17h7"/></svg><b>Quiz me</b><small>Up to 5 questions from your notes</small></button>
+          <button id="points"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20l1-4L16.5 5.500l3 3L9 19zM14 8l3 3M13 20h7"/></svg><b>Key points</b><small>The lines worth remembering</small></button>
+          <button id="notes-open"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h9l4 4v13H6zM15 3.500v4h4M9 12h7M9 16h5"/></svg><b id="notes-count"></b><small>Add more or remove some</small></button>
         </div>
         <div id="study-chat" class="thread" aria-live="polite" tabindex="0" aria-label="Study conversation">
           <div id="study-start" class="empty">
             <h2>Study from your own notes</h2>
-            <p>Add a PDF or paste some text. You can ask questions and take quizzes, and every answer shows the line it came from.</p>
+            <p>Add a PDF or paste some text. Ask questions, take quizzes, and see <mark>the exact line</mark> each answer came from.</p>
             <div class="choices">
               <button class="primary add-file">Add a PDF or text file</button>
               <button class="paste">Paste text</button>
@@ -67,8 +80,7 @@
             <button class="quiet install" hidden>Install as an app</button>
           </div>
           <div id="study-empty" class="empty" hidden>
-            <h2>What shall we revise?</h2>
-            <p>Ask about your notes, or start here:</p>
+            <p>Or ask about your notes:</p>
             <div id="study-samples" class="choices"></div>
           </div>
         </div>
@@ -92,6 +104,7 @@
       <div><dt>Tokens/s</dt><dd id="speed">–</dd></div>
       <div><dt>API cost</dt><dd>₹0</dd></div>
     </dl>
+    <button id="sdk" hidden aria-haspopup="dialog"></button>
     <form id="composer">
       <textarea id="text" rows="1" maxlength="1000" enterkeyhint="send" autocomplete="off"></textarea>
       <button id="send" aria-label="Talk">
@@ -145,6 +158,16 @@
         <button id="bench-open" class="quiet">Speed test</button>
         <form method="dialog"><button class="quiet">Close</button></form>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="calls" aria-labelledby="calls-title">
+    <div class="panel">
+      <h2 id="calls-title">What’s running on this device</h2>
+      <p>Each line is one call to the <a href="https://github.com/RunanywhereAI/runanywhere-sdks">RunAnywhere SDK</a>. The models run in this browser tab, so none of them needs the internet.</p>
+      <table><thead><tr><th scope="col">SDK call</th><th scope="col">Time</th></tr></thead><tbody id="calls-list"></tbody></table>
+      <p class="hint" id="calls-engine"></p>
+      <form method="dialog"><button class="quiet">Close</button></form>
     </div>
   </dialog>
 

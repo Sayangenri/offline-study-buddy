@@ -4,7 +4,7 @@
 const PASSAGE_WORDS = 90;
 const MIN_COVERAGE = 0.5; // how much of the question has to appear in a passage
 const UNKNOWN_WORD = 0.7; // a question word the notes never use counts for less: it may just be phrased differently
-const STOP = new Set(`a about after all also an and any are as at be because been before being between both but by can could
+export const STOP = new Set(`a about after all also an and any are as at be because been before being between both but by can could
   did do does during each every explain few for from get give had has have he her his how i if in into is it its just
   like make many may me mean means might more most much must my no not of off often on once one only or other our out over
   own please same she should so some such tell than that the their them then there these they this those through to too
@@ -13,7 +13,7 @@ const STOP = new Set(`a about after all also an and any are as at be because bee
   keep keeps kept find finds found located made give gives given take takes taken cause causes caused need needs needed
   become becomes show shows shown mention mentioned`.split(/\s+/));
 
-const wordsOf = (text) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+export const wordsOf = (text) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Rough word root, so "plants" finds "plant" and "releasing" finds "released". */
 export function root(word) {
