@@ -196,7 +196,6 @@ dialog :focus-visible { outline-color: var(--field); }
 #stats table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #stats :is(th, td) { padding: 9px 0 9px 12px; text-align: right; font-weight: 400; }
 #stats :is(th, td):first-child { padding-left: 0; text-align: left; }
-#stats thead { color: #4b6155; font-size: 16px; }
 #stats tbody tr { border-top: 1px solid #cdd5c6; }
 #stats-note:empty { display: none; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }

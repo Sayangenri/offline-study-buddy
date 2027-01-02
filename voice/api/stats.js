@@ -33,7 +33,7 @@ async function run(commands) {
 export async function GET() {
   const results = await run([['HMGET', KEY, ...NAMES]]);
   if (!results) return reply({ error: 'Totals are not available' }, 503);
-  return reply(Object.fromEntries(NAMES.map((name, i) => [name, Number(results[0][i]) || 0])), 200, 'public, max-age=0, s-maxage=30');
+  return reply(Object.fromEntries(NAMES.map((name, i) => [name, Number(results[0][i]) || 0])), 200, 'public, max-age=0, s-maxage=15');
 }
 
 export async function POST(request) {

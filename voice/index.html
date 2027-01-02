@@ -124,23 +124,22 @@
 
   <dialog id="stats" aria-labelledby="stats-title">
     <div class="panel">
-      <h2 id="stats-title">Stats</h2>
+      <h2 id="stats-title">Stats from everyone</h2>
       <dl id="totals">
         <div><dt>Downloads</dt><dd data-everyone="downloads">–</dd></div>
         <div><dt>Questions</dt><dd data-everyone="questions">–</dd></div>
       </dl>
       <table>
-        <thead><tr><td></td><th scope="col">Everyone</th><th scope="col">You</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Voice questions</th><td data-everyone="voice">–</td><td data-mine="voice">0</td></tr>
-          <tr><th scope="row">Chat questions</th><td data-everyone="chat">–</td><td data-mine="chat">0</td></tr>
-          <tr><th scope="row">Study questions</th><td data-everyone="study">–</td><td data-mine="study">0</td></tr>
-          <tr><th scope="row">Quizzes finished</th><td data-everyone="quizzes">–</td><td data-mine="quizzes">0</td></tr>
-          <tr><th scope="row">Installed as an app</th><td data-everyone="installs">–</td><td data-mine="installs">0</td></tr>
+          <tr><th scope="row">Voice questions</th><td data-everyone="voice">–</td></tr>
+          <tr><th scope="row">Chat questions</th><td data-everyone="chat">–</td></tr>
+          <tr><th scope="row">Study questions</th><td data-everyone="study">–</td></tr>
+          <tr><th scope="row">Quizzes finished</th><td data-everyone="quizzes">–</td></tr>
+          <tr><th scope="row">Installed as an app</th><td data-everyone="installs">–</td></tr>
         </tbody>
       </table>
       <p id="stats-note" role="status"></p>
-      <label class="check"><input id="stats-share" type="checkbox"> Add my counts to everyone’s</label>
+      <label class="check"><input id="stats-share" type="checkbox"> Count what I do here</label>
       <p class="hint">Only these numbers are sent. Your questions, answers and notes never leave this device.</p>
       <div class="actions">
         <button id="bench-open" class="quiet">Speed test</button>

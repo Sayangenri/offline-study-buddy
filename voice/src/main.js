@@ -4,7 +4,7 @@ import { addNote, allNotes, allPassages, openLibrary, readFile, removeNote } fro
 import { flyPlane, revealWords } from './motion.js';
 import { keyPoints, keyTerms, search } from './notes.js';
 import { runQuiz, sourceName } from './quiz.js';
-import { count, countDownload, everyone, mine, send, setSharing, sharing, waiting } from './stats.js';
+import { count, countDownload, everyone, send, setSharing, sharing, waiting } from './stats.js';
 import { createString } from './string.js';
 
 const $ = (id) => document.getElementById(id);
@@ -405,34 +405,43 @@ for (const button of document.querySelectorAll('.install')) {
 
 // ---------- Stats ----------
 
-function fillStats(kind, counts) {
-  const all = { ...counts, questions: (counts.voice ?? 0) + (counts.chat ?? 0) + (counts.study ?? 0) };
-  for (const cell of document.querySelectorAll(`[data-${kind}]`)) cell.textContent = (all[cell.dataset[kind]] ?? 0).toLocaleString();
+const REFRESH_MS = 15_000; // as long as api/stats.js lets an answer be reused
+let statsTimer;
+
+function fillStats(totals) {
+  const all = { ...totals, questions: (totals.voice ?? 0) + (totals.chat ?? 0) + (totals.study ?? 0) };
+  for (const cell of document.querySelectorAll('[data-everyone]')) cell.textContent = (all[cell.dataset.everyone] ?? 0).toLocaleString();
 }
 
 async function showStats() {
-  fillStats('mine', mine());
-  $('stats-share').checked = sharing();
-  $('stats-note').textContent = 'Getting everyone’s totals…';
   await send();
   const { totals, savedAt, fresh } = await everyone();
-  if (totals) fillStats('everyone', totals);
-  const held = waiting();
-  const notes = [];
-  if (!fresh) {
-    notes.push(navigator.onLine ? 'Everyone’s totals aren’t available right now.' : 'You’re offline. “You” is counted on this device, so it’s up to date.');
-    if (totals) {
-      const when = new Date(savedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-      notes.push(`“Everyone” was last updated on ${when}${held ? ', plus what you’ve done since' : ''}.`);
-    } else if (!navigator.onLine) notes.push('“Everyone” needs the internet once to load.');
-    if (held) notes.push(`${held === 1 ? '1 count is' : `${held} counts are`} waiting to be sent when you’re back online.`);
+  if (totals) fillStats(totals);
+  if (fresh) {
+    $('stats-note').textContent = `Updates by itself every ${REFRESH_MS / 1000} seconds.`;
+    return;
   }
+  const held = waiting();
+  const notes = [navigator.onLine ? 'The totals aren’t available right now.' : 'You’re offline.'];
+  if (totals) {
+    const when = new Date(savedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    notes.push(`These totals are from ${when}${held ? ', plus what you’ve done since' : ''}.`);
+  } else if (!navigator.onLine) notes.push('The totals need the internet to load.');
+  if (held) notes.push(`${held === 1 ? '1 count is' : `${held} counts are`} waiting to be sent when you’re back online.`);
   $('stats-note').textContent = notes.join(' ');
 }
-$('stats-open').addEventListener('click', () => {
+
+function openStats() {
+  $('stats-share').checked = sharing();
+  $('stats-note').textContent = 'Getting the latest totals…';
   $('stats').showModal();
   showStats();
-});
+  statsTimer = setInterval(() => { if (!document.hidden) showStats(); }, REFRESH_MS);
+}
+$('stats-open').addEventListener('click', openStats);
+$('stats').addEventListener('close', () => clearInterval(statsTimer));
+for (const event of ['online', 'offline']) addEventListener(event, () => { if ($('stats').open) showStats(); });
+if (options.has('stats')) openStats(); // ?stats opens the totals directly
 $('stats-share').addEventListener('change', () => setSharing($('stats-share').checked));
 addEventListener('online', send);
 send();

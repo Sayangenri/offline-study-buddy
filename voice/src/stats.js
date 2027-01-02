@@ -15,14 +15,12 @@ const add = (key, name, n) => {
 };
 
 export const sharing = () => localStorage.getItem('stats-off') === null;
-export const mine = () => read('stats-mine');
 export const waiting = () => Object.values(read('stats-unsent')).reduce((sum, n) => sum + n, 0);
 
 let timer;
 let sending = null;
 
 export function count(name) {
-  add('stats-mine', name, 1);
   if (!sharing()) return;
   add('stats-unsent', name, 1);
   clearTimeout(timer);
@@ -31,7 +29,9 @@ export function count(name) {
 
 /** One download per browser, however many times the models are loaded. */
 export function countDownload() {
-  if (!mine().downloads) count('downloads');
+  if (read('stats-mine').downloads) return;
+  add('stats-mine', 'downloads', 1);
+  count('downloads');
 }
 
 export function setSharing(on) {
