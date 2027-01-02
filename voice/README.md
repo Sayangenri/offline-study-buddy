@@ -7,16 +7,20 @@ Talk, type or study with an AI that lives on your phone. Hearing, thinking and s
 
 <img src="../docs/voice.jpg" width="300" alt="The voice app answering a spoken question with the network off">
 
+<img src="../docs/teach.jpg" width="300" alt="Teach it back: two points of the notes said, one missed, with the spoken words highlighted">
+
 <img src="../docs/study.jpg" width="300" alt="Study mode showing the line from the notes above the AI's explanation">
 
 - **Voice:** tap, speak, and it answers out loud.
 - **Chat:** type a question and read the answer. Tap the microphone there to ask out loud.
+- **Teach it back:** in Study, it names a topic from your notes and you explain it out loud. Your hidden notes fill in
+  as you speak, and it tells you what you missed.
 - **Study:** add a PDF or paste text, then ask about it, take a fill-in-the-blank quiz or list the key points.
   `?mode=study` opens it directly.
 
 ## Try it on a phone
 
-1. On Wi-Fi, open the link in Chrome on Android and tap **Download models** (149 MB, once).
+1. On Wi-Fi, open the link in Chrome on Android and tap **Download once** (149 MB, once).
 2. Wait for "Running on this device". In Chrome's menu, choose **Add to Home screen**.
 3. Turn on airplane mode, open the app again and tap the microphone.
 
@@ -57,6 +61,8 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 ## How it works
 
 - [`src/assistant.js`](src/assistant.js) has all the SDK code: load the models, listen, transcribe, answer, speak.
+- [`src/teach.js`](src/teach.js) runs Teach it back, and [`src/recall.js`](src/recall.js) picks its topics and marks them.
+  `listenLive` transcribes the sentence again every half second while you are still talking.
 - [`src/notes.js`](src/notes.js) searches the notes and makes quizzes and key points, without the model.
   [`src/library.js`](src/library.js) reads PDFs and keeps the notes in the browser's private storage.
 - [`src/benchmark.js`](src/benchmark.js) is the speed and battery test.
@@ -83,6 +89,18 @@ accounts, so clearing the browser's storage counts again and a script could add 
 
 `api/stats.js` needs a Redis database connected to the Vercel project (`KV_REST_API_URL` and `KV_REST_API_TOKEN`). Without one the app works
 as usual and keeps the counts waiting.
+
+## Why the AI doesn't mark you
+
+The obvious design is to let the language model write the questions, mark the answers and explain mistakes. In tests the
+230M model wrote wrong questions, and explained that guillotines "were a type of slave". So in Teach it back the notes
+decide: a point counts when you say enough of its key words. Before calling a point missed, the app reads that line to
+itself and leaves out the words its own hearing model can't recognise. Hearing still makes mistakes, so every missed
+point has an **I said this** button.
+
+The line above the text box shows each SDK call and how long it took. Tap it for the list.
+
+See [how it compares with other apps](../launch/COMPARISON.md).
 
 ## Why study mode shows your notes first
 
