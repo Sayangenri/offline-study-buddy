@@ -28,7 +28,7 @@ Talk, type or study with an AI that lives on your phone. Hearing, thinking and s
 
 ## Measure it
 
-Unplug the phone, tap **Speed test** and start the 10-minute test. The app asks itself questions
+Unplug the phone, tap **Stats**, then **Speed test**, and start the 10-minute test. The app asks itself questions
 through the same hearing, thinking and speaking steps, then reports time to first word, tokens per second and battery
 used. **Copy results** puts them on the clipboard.
 
@@ -65,10 +65,23 @@ Open http://localhost:5180. `npm run dev` also works, but without the offline co
 - [`src/motion.js`](src/motion.js) fades in each word and flies a plane across when the network goes off.
 - [`scripts/`](scripts) makes the small model files in `public/models`. See [NOTES.md](../NOTES.md) for what was tried.
 - [`src/joined-download.js`](src/joined-download.js) joins our smaller vocabulary to the official model file as it downloads.
+- [`src/stats.js`](src/stats.js) counts what the app is used for, and [`api/stats.js`](api/stats.js) keeps everyone's totals.
 - [`public/sw.js`](public/sw.js) keeps the page and engines on the phone so it opens with no network.
 
 With a GPU, each sentence is spoken while the next is still being written. The SDK can't stream on CPU yet, so there
 the answer is kept to one sentence.
+
+## Stats, and what is sent
+
+**Stats** shows everyone's totals next to your own: downloads, questions asked in each tab, quizzes finished and installs.
+Only those numbers are sent, never a question, an answer or a note. Counts made offline wait on the device and are sent
+when it is next online. A checkbox in the panel turns sending off.
+
+A download is counted once per browser, when the models are ready. Totals are a guide, not an audit: there are no
+accounts, so clearing the browser's storage counts again and a script could add to them.
+
+`api/stats.js` needs a Redis database connected to the Vercel project (`KV_REST_API_URL` and `KV_REST_API_TOKEN`). Without one the app works
+as usual, shows your own numbers and keeps the rest waiting.
 
 ## Why study mode shows your notes first
 
