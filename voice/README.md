@@ -75,7 +75,7 @@ the answer is kept to one sentence.
 
 **Stats** shows everyone's totals next to your own: downloads, questions asked in each tab, quizzes finished and installs.
 Only those numbers are sent, never a question, an answer or a note. Counts made offline wait on the device and are sent
-when it is next online. A checkbox in the panel turns sending off.
+when it is next online. Until then the panel shows the last totals it loaded, with their date, plus this device's waiting counts. A checkbox in the panel turns sending off.
 
 A download is counted once per browser, when the models are ready. Totals are a guide, not an audit: there are no
 accounts, so clearing the browser's storage counts again and a script could add to them.

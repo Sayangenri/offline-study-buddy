@@ -55,16 +55,21 @@ async function sendNow() {
   for (const [name, n] of Object.entries(batch)) add('stats-unsent', name, -n);
 }
 
-/** Everyone's totals, or the ones seen last when there is no internet. `fresh` says which. */
+/**
+ * Everyone's totals. Without internet they are the ones seen last plus this device's waiting counts,
+ * and `savedAt` says when they were last seen.
+ */
 export async function everyone() {
   try {
     const response = await fetch('/api/stats');
     if (!response.ok) throw new Error(response.status);
     const totals = await response.json();
-    write('stats-everyone', totals);
+    write('stats-everyone', { totals, savedAt: Date.now() });
     return { totals, fresh: true };
   } catch {
-    const saved = read('stats-everyone');
-    return { totals: Object.keys(saved).length ? saved : null, fresh: false };
+    const { totals, savedAt } = read('stats-everyone');
+    if (!totals) return { totals: null, fresh: false };
+    for (const [name, n] of Object.entries(read('stats-unsent'))) totals[name] = (totals[name] ?? 0) + n;
+    return { totals, savedAt, fresh: false };
   }
 }

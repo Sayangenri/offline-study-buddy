@@ -415,16 +415,19 @@ async function showStats() {
   $('stats-share').checked = sharing();
   $('stats-note').textContent = 'Getting everyone’s totals…';
   await send();
-  const { totals, fresh } = await everyone();
+  const { totals, savedAt, fresh } = await everyone();
   if (totals) fillStats('everyone', totals);
   const held = waiting();
-  let note = '';
+  const notes = [];
   if (!fresh) {
-    const reason = navigator.onLine ? 'Everyone’s totals aren’t available right now.' : 'You’re offline.';
-    note = totals ? `${reason} These totals are from the last time they loaded.` : reason;
-    if (held) note += ` ${held === 1 ? '1 count' : `${held} counts`} from this device will be added later.`;
+    notes.push(navigator.onLine ? 'Everyone’s totals aren’t available right now.' : 'You’re offline. “You” is counted on this device, so it’s up to date.');
+    if (totals) {
+      const when = new Date(savedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      notes.push(`“Everyone” was last updated on ${when}${held ? ', plus what you’ve done since' : ''}.`);
+    } else if (!navigator.onLine) notes.push('“Everyone” needs the internet once to load.');
+    if (held) notes.push(`${held === 1 ? '1 count is' : `${held} counts are`} waiting to be sent when you’re back online.`);
   }
-  $('stats-note').textContent = note;
+  $('stats-note').textContent = notes.join(' ');
 }
 $('stats-open').addEventListener('click', () => {
   $('stats').showModal();
